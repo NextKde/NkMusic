@@ -1,0 +1,70 @@
+{
+  "app-id": "org.nextkde.KMusic",
+  "runtime": "org.kde.Platform",
+  "runtime-version": "6.11",
+  "sdk": "org.kde.Sdk",
+  "command": "kmusic",
+  "rename-desktop-file": "kmusic.desktop",
+  "rename-icon": "kmusic",
+  "finish-args": [
+    "--share=ipc",
+    "--share=network",
+    "--socket=wayland",
+    "--socket=fallback-x11",
+    "--socket=pulseaudio",
+    "--device=dri",
+    "--filesystem=xdg-music:ro",
+    "--talk-name=org.freedesktop.secrets",
+    "--own-name=org.mpris.MediaPlayer2.kmusic",
+    "--env=QT_QPA_PLATFORMTHEME=xdgdesktopportal"
+  ],
+  "cleanup": ["/include", "/lib/cmake", "/lib/pkgconfig", "*.a"],
+  "modules": [
+    {
+      "name": "qtkeychain",
+      "buildsystem": "cmake-ninja",
+      "builddir": true,
+      "config-opts": [
+        "-DBUILD_WITH_QT6=ON",
+        "-DBUILD_TRANSLATIONS=OFF",
+        "-DCMAKE_INSTALL_LIBDIR=lib"
+      ],
+      "sources": [
+        {
+          "type": "git",
+          "url": "https://github.com/frankosterfeld/qtkeychain.git",
+          "commit": "e86bc3cbb50b172be61ed857803a372412b6ad85"
+        }
+      ]
+    },
+    {
+      "name": "node",
+      "only-arches": ["x86_64"],
+      "buildsystem": "simple",
+      "build-commands": [
+        "install -Dm755 bin/node /app/bin/node",
+        "install -Dm644 LICENSE /app/share/licenses/node/LICENSE"
+      ],
+      "sources": [
+        {
+          "type": "archive",
+          "url": "https://nodejs.org/dist/v22.23.5/node-v22.23.5-linux-x64.tar.xz",
+          "sha256": "cdeb8670a0c81f51b4dc4ac61919f9b1ad917b304bf8221eb939570663d240f8"
+        }
+      ]
+    },
+    {
+      "name": "kmusic",
+      "buildsystem": "cmake-ninja",
+      "builddir": true,
+      "config-opts": ["-DCMAKE_BUILD_TYPE=Release", "-DKMUSIC_FLATPAK=ON"],
+      "sources": [
+        {
+          "type": "dir",
+          "path": "../..",
+          "skip": [".git", ".task", "build", ".flatpak-builder"]
+        }
+      ]
+    }
+  ]
+}

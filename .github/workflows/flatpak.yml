@@ -1,0 +1,60 @@
+name: Build KMusic Flatpak
+on:
+  push:
+    branches: [main, codex/kmusic-flatpak]
+    paths:
+      - .github/workflows/flatpak.yml
+      - CMakeLists.txt
+      - data/**
+      - packaging/flatpak/**
+      - providers/**
+      - qml/**
+      - src/**
+      - vendor/**
+  pull_request:
+    paths:
+      - .github/workflows/flatpak.yml
+      - CMakeLists.txt
+      - data/**
+      - packaging/flatpak/**
+      - providers/**
+      - qml/**
+      - src/**
+      - vendor/**
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Flatpak SDK and tooling
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder ostree python3-gi gir1.2-flatpak-1.0
+          flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user --noninteractive --assumeyes flathub org.kde.Sdk//6.11 org.kde.Platform//6.11
+      - name: Build stable x86-64 bundle
+        run: |
+          flatpak-builder --user --arch=x86_64 --default-branch=stable --disable-rofiles-fuse \
+            --state-dir="$RUNNER_TEMP/kmusic-state" --repo="$RUNNER_TEMP/kmusic-repo" \
+            "$RUNNER_TEMP/kmusic-build" packaging/flatpak/org.nextkde.KMusic.json
+          /usr/bin/python3 packaging/flatpak/export-release.py "$RUNNER_TEMP/kmusic-repo" "$RUNNER_TEMP/kmusic-dist"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kmusic-flatpak-x86_64
+          path: ${{ runner.temp }}/kmusic-dist/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Archive the OSTree repository for release signing
+        run: tar -C "$RUNNER_TEMP" -cf "$RUNNER_TEMP/kmusic-ostree.tar" kmusic-repo
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kmusic-ostree-x86_64
+          path: ${{ runner.temp }}/kmusic-ostree.tar
+          if-no-files-found: error
+          retention-days: 14

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>org.nextkde.KMusic</id>
+  <name>KMusic</name>
+  <summary>Play and manage music</summary>
+  <summary xml:lang="zh-CN">播放与管理音乐</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+  <description>
+    <p>Organize your local music library, build playlists, and listen to music from supported online sources and Subsonic servers.</p>
+    <p xml:lang="zh-CN">整理本地音乐库、创建播放列表，并播放来自受支持的在线音乐来源和 Subsonic 服务器的音乐。</p>
+  </description>
+  <launchable type="desktop-id">org.nextkde.KMusic.desktop</launchable>
+  <url type="homepage">https://github.com/NextKde/NkMusic</url>
+  <url type="bugtracker">https://github.com/NextKde/NkMusic/issues</url>
+  <content_rating type="oars-1.1"/>
+</component>

@@ -39,7 +39,11 @@ int main(int argc, char *argv[]) {
     app.setApplicationDisplayName(QStringLiteral("KMusic"));
     app.setOrganizationName(QStringLiteral("NextKde"));
     app.setApplicationVersion(QStringLiteral(MUSIC_VERSION));
+#ifdef KMUSIC_FLATPAK
+    app.setDesktopFileName(QStringLiteral("org.nextkde.KMusic"));
+#else
     app.setDesktopFileName(QStringLiteral("kmusic"));
+#endif
     QQuickStyle::setStyle(QStringLiteral("Basic"));
     QQuickWindow::setDefaultAlphaBuffer(true);
     MusicController music;
