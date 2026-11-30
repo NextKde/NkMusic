@@ -35,7 +35,10 @@ install(FILES data/kmusic.svg DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/icons/hic
 option(KMUSIC_FLATPAK "Install Flatpak application metadata" OFF)
 if(KMUSIC_FLATPAK)
     target_compile_definitions(kmusic PRIVATE KMUSIC_FLATPAK)
-    install(FILES packaging/flatpak/org.nextkde.KMusic.metainfo.xml
+    string(TIMESTAMP KMUSIC_FLATPAK_BUILD_DATE "%Y-%m-%d" UTC)
+    configure_file(packaging/flatpak/org.nextkde.KMusic.metainfo.xml.in
+        org.nextkde.KMusic.metainfo.xml @ONLY)
+    install(FILES ${CMAKE_CURRENT_BINARY_DIR}/org.nextkde.KMusic.metainfo.xml
         DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/metainfo)
 endif()
 
