@@ -7,7 +7,6 @@ on:
       - CMakeLists.txt
       - data/**
       - packaging/flatpak/**
-      - providers/**
       - qml/**
       - src/**
       - vendor/**
@@ -17,7 +16,6 @@ on:
       - CMakeLists.txt
       - data/**
       - packaging/flatpak/**
-      - providers/**
       - qml/**
       - src/**
       - vendor/**

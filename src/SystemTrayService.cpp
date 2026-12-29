@@ -680,7 +680,7 @@ void SystemTrayService::unregisterObjects()
 
 void SystemTrayService::registerWithWatcher()
 {
-    if (!m_enabled || !m_objectsRegistered)
+    if (!m_enabled || m_quitting || !m_objectsRegistered)
         return;
     QDBusConnection bus = QDBusConnection::sessionBus();
     if (!bus.isConnected())
@@ -699,7 +699,7 @@ void SystemTrayService::registerWithWatcher()
     const QDBusPendingCall call = watcher.asyncCall(QStringLiteral("RegisterStatusNotifierItem"), registrationTarget);
     auto *callWatcher = new QDBusPendingCallWatcher(call, this);
     connect(callWatcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *finished) {
-        const bool ok = !finished->isError() && m_enabled && m_objectsRegistered;
+        const bool ok = !finished->isError() && m_enabled && !m_quitting && m_objectsRegistered;
         setRegistered(ok);
         finished->deleteLater();
     });

@@ -14,13 +14,12 @@ publisher key.
 ```
 
 Verify and install this exact signed bundle in the development VM before
-publishing it. Confirm the stable app ID, the exported desktop entry,
-application startup, and the in-sandbox Node.js helper.
+publishing it. Confirm the stable app ID, the exported desktop entry, and
+application startup.
 
 ```sh
 flatpak install --user --bundle dist/org.nextkde.KMusic-*.flatpak
 flatpak info --user org.nextkde.KMusic
-flatpak run --command=node org.nextkde.KMusic --version
 flatpak run org.nextkde.KMusic
 ```
 
