@@ -11,6 +11,10 @@ ScrollView {
     property real topContentInset: 0
     property real bottomContentInset: 0
     property real sidebarUnderlap: 0
+    readonly property int contentMargin: 24
+    readonly property bool sidebarContentVisible: visible && sidebarUnderlap > 0
+        && (underSidebar(featuredPlaylists) || underSidebar(dailyPlaylists.viewport)
+            || underSidebar(releases.viewport) || underSidebar(charts.viewport))
     readonly property bool signedIn: music.account.authenticated
     signal importRequested()
     signal onlineRequested()
@@ -20,6 +24,16 @@ ScrollView {
     signal collectionRequested(string section, int row)
     contentWidth: availableWidth
     clip: true
+    // Only a horizontally scrolled shelf inside the viewport can cover the sidebar.
+    function underSidebar(view) {
+        if (!view || !view.visible || view.contentX <= contentMargin)
+            return false
+        // Track layout and scroll offsets as bindings, including nested daily shelves.
+        let top = 0
+        for (let item = view; item && item !== page; item = item.parent)
+            top += item.y
+        return top < height && top + view.height > 0
+    }
     function feed(key) { return music.discoveryFeed[key] || {items: [], loading: false, error: ""} }
     function hasFeedContentOrStatus(key) {
         const state = feed(key)
@@ -72,6 +86,7 @@ ScrollView {
     }
     component CoverShelf: ColumnLayout {
         id: shelf
+        readonly property alias viewport: shelfView
         property string heading: ""
         property string section: ""
         property var state: ({items: []})
@@ -146,8 +161,8 @@ ScrollView {
     }
 
     ColumnLayout {
-        width: page.availableWidth - page.sidebarUnderlap - 48
-        x: page.sidebarUnderlap + 24; spacing: 20
+        width: page.availableWidth - page.sidebarUnderlap - 2 * page.contentMargin
+        x: page.sidebarUnderlap + page.contentMargin; spacing: 20
         Item { Layout.preferredHeight: Math.max(0, page.topContentInset - 20); visible: page.topContentInset > 0 }
         Label { visible: page.showHeading; text: Language.text("Discover", "发现"); color: AppTheme.text; font.pixelSize: 28; font.weight: Font.Bold }
         ColumnLayout {
@@ -158,7 +173,7 @@ ScrollView {
                 subtitle: Language.text("A fresh daily selection for your NetEase account.", "来自你网易云账号的每日新推荐。")
             }
             SongSection { visible: page.hasFeedContentOrStatus("dailySongs"); heading: Language.text("Your daily mix", "每日推荐歌曲"); section: "dailySongs"; limit: 4 }
-            CoverShelf { visible: page.hasFeedContentOrStatus("dailyPlaylists"); Layout.topMargin: page.hasFeedContentOrStatus("dailySongs") ? 10 : 0; heading: Language.text("Playlists for you", "为你推荐的歌单"); section: "dailyPlaylists"; state: page.feed("dailyPlaylists") }
+            CoverShelf { id: dailyPlaylists; visible: page.hasFeedContentOrStatus("dailyPlaylists"); Layout.topMargin: page.hasFeedContentOrStatus("dailySongs") ? 10 : 0; heading: Language.text("Playlists for you", "为你推荐的歌单"); section: "dailyPlaylists"; state: page.feed("dailyPlaylists") }
         }
         ColumnLayout {
             Layout.fillWidth: true; spacing: 10
@@ -217,8 +232,8 @@ ScrollView {
             }
         }
         SongSection { heading: Language.text("New songs", "新歌速递"); section: "newSongs"; compact: true }
-        CoverShelf { heading: Language.text("New releases", "新碟上架"); albums: true; state: ({items: page.music.discoveryAlbums, loading: page.music.discoveryLoading, error: page.music.discoveryError}) }
-        CoverShelf { heading: Language.text("On the charts", "排行榜"); section: "charts"; state: page.feed("charts") }
+        CoverShelf { id: releases; heading: Language.text("New releases", "新碟上架"); albums: true; state: ({items: page.music.discoveryAlbums, loading: page.music.discoveryLoading, error: page.music.discoveryError}) }
+        CoverShelf { id: charts; heading: Language.text("On the charts", "排行榜"); section: "charts"; state: page.feed("charts") }
         Item { Layout.preferredHeight: page.bottomContentInset + 16 }
     }
 }

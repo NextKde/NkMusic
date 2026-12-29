@@ -13,7 +13,8 @@ ApplicationWindow {
     readonly property Item musicPopupScene: appCanvas
     required property var music
     width: 1100; height: 680; minimumWidth: 1024; minimumHeight: 640
-    visible: true; title: "KMusic"; color: "transparent"
+    visible: true; title: "KMusic"
+    color: sidebarPanel.nativeBlurActive ? "transparent" : shellColor
     flags: Qt.Window | Qt.FramelessWindowHint
     property string navigationArea: "discover"
     property string onlineProvider: "netease"
@@ -113,9 +114,9 @@ ApplicationWindow {
         state.playerPanel = { sampling: player.sampling, backdropAvailable: playerBackdrop.available,
             source: playerBackdrop.sourceItem.objectName, x: player.x, y: player.y, width: player.width, height: player.height,
             radius: player.radius, bottomInset: window.playerContentInset }
-        state.sidebarSampling = sidebarMaterial.sampling
-        state.sidebarSource = sidebarBackdrop.sourceItem.objectName
-        state.sidebarTint = sidebarMaterial.tintStrength
+        state.sidebarSampling = sidebarPanel.sampling
+        state.sidebarSource = sidebarBackdrop.sourceItem?.objectName ?? ""
+        state.sidebarTint = sidebarPanel.tintStrength
         state.appBackdropAvailable = appBackdrop.available
         state.underlay = "single real contentScene; original hidden, raw right proxy plus sampled sidebar"
         return JSON.stringify(state)
@@ -207,7 +208,7 @@ ApplicationWindow {
         }
     }
     readonly property real playerContentInset: player.height + 32 + (music.errorMessage.length > 0 || music.scanning ? 36 : 0)
-    readonly property color shellColor: AppTheme.dark ? "#242426" : "#f2f2f4"
+    readonly property color shellColor: MusicColors.sidebarSurface
     readonly property color contentColor: AppTheme.dark ? "#1c1c1e" : "#ffffff"
     font.family: "Inter"; font.pixelSize: 13
     Item {
@@ -375,12 +376,18 @@ ApplicationWindow {
             }
         }
         }
-        // One actual content instance; hide its direct paint so no clear tile
-        // can bleed through the refracted copy in the sidebar.
+        // Only the sidebar and toolbar optics share this downsampled texture.
+        // The full-resolution crop below owns the page paint, even in fallback.
         LiquidBackdrop {
             id: sidebarBackdrop
             sourceItem: contentScene; hideSource: true; registerAsDefault: false
-            blur: .45; maximumTextureSize: 2560
+            active: window.visible && window.visibility !== Window.Minimized && pageScene.visible
+                && (sidebarPanel.canShowGlass || floatingHeader.visible)
+                && !AppTheme.reduceTransparency && GraphicsInfo.api !== GraphicsInfo.Software
+                && GraphicsInfo.api !== GraphicsInfo.Unknown && GraphicsInfo.api !== GraphicsInfo.Null
+            resolutionScale: .5
+            maximumTextureSize: 1024
+            blur: available ? .45 : 0
         }
         // Display the content crop directly, without a full-page optical
         // surface or antialiased material boundary at the sidebar join.
@@ -560,28 +567,38 @@ ApplicationWindow {
             }
 
         }
-        // Back only the antialiased joining pixel so it cannot expose desktop.
-        Rectangle {
-            x: 235; y: 0; width: 1; height: parent.height
-            color: window.shellColor
+        // The compositor sees through this strip only. The full-resolution
+        // content crop above stays opaque, including the toolbar.
+        LiquidSidebarSurface {
+            id: sidebarPanel
+            width: 236; height: parent.height
+            readonly property bool canShowGlass: visible && discover.sidebarContentVisible
+            surfaceColor: window.shellColor
+            backdrop: canShowGlass ? sidebarBackdrop : null
+            nativeBlur: KosSidebarBlur { enabled: !nowPlaying.visible }
         }
-        LiquidSurface {
-            id: sidebarMaterial
-            width: 236; height: parent.height; radius: 0
-            backdrop: sidebarBackdrop
-            tintColor: window.shellColor
-            tintStrength: .95
-            diffuseStrength: 0; readability: 0
-            blurStrength: .15
-            refractionStrength: 5; magnification: 1.025
-            reflectionStrength: 0
+        // Keep the shared button's plain interaction states and use opaque text
+        // for both checked and unchecked sidebar rows.
+        component SidebarRow: MusicNavigationButton {
+            id: nav
+            Layout.fillWidth: true
+            contentItem: Text {
+                leftPadding: symbol.width + 10
+                text: nav.text; font: nav.font; color: MusicColors.sidebarLabelPrimary
+                verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight
+                VectorIcon {
+                    id: symbol
+                    anchors.verticalCenter: parent.verticalCenter
+                    name: nav.iconName; size: 16; color: nav.iconColor
+                }
+            }
         }
         // Fixed sidebar title shares the window-chrome row; navigation starts
         // immediately below it instead of carrying a second brand/logo row.
         Label {
             objectName: "musicSidebarTitle"
             x: MusicColors.sidebarPadding + MusicColors.sidebarControlInset
-            y: 0; width: 236 - x - MusicColors.sidebarPadding; height: 35
+            y: 0; width: sidebarPanel.width - x - MusicColors.sidebarPadding; height: 35
             text: Language.text("Music", "音乐")
             color: MusicColors.sidebarLabelPrimary
             font.pixelSize: 15
@@ -591,7 +608,7 @@ ApplicationWindow {
         }
         ColumnLayout {
             id: sidebarShell
-            x: 0; y: 35; width: 236; height: parent.height - y
+            x: 0; y: 35; width: sidebarPanel.width; height: parent.height - y
             spacing: 0
             ScrollView {
                 id: sidebar
@@ -601,12 +618,12 @@ ApplicationWindow {
                     width: sidebar.availableWidth - 2 * MusicColors.sidebarPadding
                     x: MusicColors.sidebarPadding; spacing: MusicColors.sidebarRowGap
                     Label { text: Language.text("Online Music", "在线音乐"); color: MusicColors.sidebarLabelSecondary; font.pixelSize: MusicColors.sidebarCaptionSize; font.weight: Font.DemiBold; Layout.topMargin: MusicColors.sidebarGroupGap; Layout.leftMargin: MusicColors.sidebarControlInset }
-                    MusicNavigationButton { id: discoverNav; Layout.fillWidth: true; text: Language.text("Discover", "发现"); iconName: "music"; checked: window.navigationArea === "discover"; onClicked: window.openPrimary("discover") }
-                    MusicNavigationButton { Layout.fillWidth: true; text: Language.text("Personal", "个人"); iconName: "person"; checked: window.navigationArea === "personal"; onClicked: window.openPrimary("personal") }
+                    SidebarRow { id: discoverNav; text: Language.text("Discover", "发现"); iconName: "music"; checked: window.navigationArea === "discover"; onClicked: window.openPrimary("discover") }
+                    SidebarRow { text: Language.text("Personal", "个人"); iconName: "person"; checked: window.navigationArea === "personal"; onClicked: window.openPrimary("personal") }
                     Label { text: Language.text("Local & Sources", "本地与媒体源"); color: MusicColors.sidebarLabelSecondary; font.pixelSize: MusicColors.sidebarCaptionSize; font.weight: Font.DemiBold; Layout.topMargin: MusicColors.sidebarGroupGap; Layout.leftMargin: MusicColors.sidebarControlInset }
-                    MusicNavigationButton { Layout.fillWidth: true; text: Language.text("Local Music", "本地音乐"); iconName: "folder"; checked: window.navigationArea === "local"; onClicked: window.openPrimary("local") }
-                    MusicNavigationButton { Layout.fillWidth: true; text: Language.text("Media Sources", "媒体源"); iconName: "music_albums"; checked: window.navigationArea === "media"; onClicked: window.openPrimary("media") }
-                    MusicNavigationButton { Layout.fillWidth: true; Layout.topMargin: MusicColors.sidebarGroupGap; text: Language.text("Settings", "设置"); iconName: "settings"; checked: window.navigationArea === "settings"; onClicked: window.openPrimary("settings") }
+                    SidebarRow { text: Language.text("Local Music", "本地音乐"); iconName: "folder"; checked: window.navigationArea === "local"; onClicked: window.openPrimary("local") }
+                    SidebarRow { text: Language.text("Media Sources", "媒体源"); iconName: "music_albums"; checked: window.navigationArea === "media"; onClicked: window.openPrimary("media") }
+                    SidebarRow { Layout.topMargin: MusicColors.sidebarGroupGap; text: Language.text("Settings", "设置"); iconName: "settings"; checked: window.navigationArea === "settings"; onClicked: window.openPrimary("settings") }
                     Item { implicitHeight: MusicColors.sidebarGroupGap }
                 }
             }
