@@ -24,7 +24,11 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -32,19 +36,20 @@ jobs:
           persist-credentials: false
       - name: Install Flatpak SDK and tooling
         run: |
+          test "$(uname -m)" = "${{ matrix.arch }}"
           sudo apt-get update
           sudo apt-get install -y flatpak flatpak-builder ostree python3-gi gir1.2-flatpak-1.0
           flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
           flatpak install --user --noninteractive --assumeyes flathub org.kde.Sdk//6.11 org.kde.Platform//6.11
-      - name: Build stable x86-64 bundle
+      - name: Build stable ${{ matrix.arch }} bundle
         run: |
-          flatpak-builder --user --arch=x86_64 --default-branch=stable --disable-rofiles-fuse \
+          flatpak-builder --user --arch=${{ matrix.arch }} --default-branch=stable --disable-rofiles-fuse \
             --state-dir="$RUNNER_TEMP/kmusic-state" --repo="$RUNNER_TEMP/kmusic-repo" \
             "$RUNNER_TEMP/kmusic-build" packaging/flatpak/org.nextkde.KMusic.json
-          /usr/bin/python3 packaging/flatpak/export-release.py "$RUNNER_TEMP/kmusic-repo" "$RUNNER_TEMP/kmusic-dist"
+          /usr/bin/python3 packaging/flatpak/export-release.py --arch ${{ matrix.arch }} "$RUNNER_TEMP/kmusic-repo" "$RUNNER_TEMP/kmusic-dist"
       - uses: actions/upload-artifact@v4
         with:
-          name: kmusic-flatpak-x86_64
+          name: kmusic-flatpak-${{ matrix.arch }}
           path: ${{ runner.temp }}/kmusic-dist/
           if-no-files-found: error
           retention-days: 14
@@ -52,7 +57,7 @@ jobs:
         run: tar -C "$RUNNER_TEMP" -cf "$RUNNER_TEMP/kmusic-ostree.tar" kmusic-repo
       - uses: actions/upload-artifact@v4
         with:
-          name: kmusic-ostree-x86_64
+          name: kmusic-ostree-${{ matrix.arch }}
           path: ${{ runner.temp }}/kmusic-ostree.tar
           if-no-files-found: error
           retention-days: 14

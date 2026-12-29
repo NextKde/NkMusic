@@ -17,7 +17,6 @@ from gi.repository import Flatpak, Gio
 
 ROOT = Path(__file__).resolve().parents[2]
 APP_ID = "org.nextkde.KMusic"
-ARCH = "x86_64"
 BRANCH = "stable"
 PUBLISHER = "3751DC833ED4BC7E797A9766ADF7411B531A56B4"
 MAX_SIZE = 2 * 1024**3
@@ -29,19 +28,20 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--sign", metavar="GNUPGHOME", type=Path,
                         help="Use the existing NextKde publisher key in this GnuPG home")
+    parser.add_argument("--arch", choices=("x86_64", "aarch64"), default="x86_64")
     args = parser.parse_args()
     version = re.search(r"^project\(KMusic VERSION ([0-9]+\.[0-9]+\.[0-9]+) ",
                         (ROOT / "CMakeLists.txt").read_text(), re.MULTILINE).group(1)
     revision = subprocess.check_output(["git", "-C", ROOT, "rev-parse", "HEAD"],
                                        text=True).strip()
-    ref = f"app/{APP_ID}/{ARCH}/{BRANCH}"
+    ref = f"app/{APP_ID}/{args.arch}/{BRANCH}"
     if args.sign:
-        subprocess.run(["flatpak", "build-sign", f"--arch={ARCH}",
+        subprocess.run(["flatpak", "build-sign", f"--arch={args.arch}",
                         f"--gpg-homedir={args.sign.resolve()}", f"--gpg-sign={PUBLISHER}",
                         args.repo, APP_ID, BRANCH], check=True)
     args.output.mkdir(parents=True, exist_ok=True)
-    bundle_path = args.output / f"{APP_ID}-{version}-{ARCH}.flatpak"
-    subprocess.run(["flatpak", "build-bundle", f"--arch={ARCH}", args.repo,
+    bundle_path = args.output / f"{APP_ID}-{version}-{args.arch}.flatpak"
+    subprocess.run(["flatpak", "build-bundle", f"--arch={args.arch}", args.repo,
                     bundle_path, APP_ID, BRANCH], check=True)
     bundle = Flatpak.BundleRef.new(Gio.File.new_for_path(str(bundle_path.resolve())))
     metadata = bytes(bundle.get_metadata().get_data())
@@ -58,7 +58,7 @@ def main():
     config = configparser.ConfigParser(interpolation=None)
     config.read_string(metadata.decode())
     runtime = config["Application"]["runtime"]
-    if runtime != f"org.kde.Platform/{ARCH}/6.11":
+    if runtime != f"org.kde.Platform/{args.arch}/6.11":
         raise SystemExit(f"Unexpected runtime: {runtime}")
     if any(section.startswith("Extension ")
            and not config.getboolean(section, "autodelete", fallback=False)
@@ -76,7 +76,7 @@ def main():
         "version": version,
         "revision": revision,
         "bundles": {
-            ARCH: {
+            args.arch: {
                 "asset": bundle_path.name,
                 "ref": ref,
                 "commit": repo_commit,
