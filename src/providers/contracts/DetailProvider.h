@@ -3,7 +3,12 @@
 #include "Request.h"
 
 namespace MusicProviders {
-struct MediaDetail { MediaItem item; QList<MediaItem> parts; };
+struct MediaDetail {
+    MediaItem item;
+    QList<MediaItem> parts;
+    QString collectionTitle;
+    QList<MediaItem> collection;
+};
 class DetailProvider {
 public:
     virtual ~DetailProvider() = default;

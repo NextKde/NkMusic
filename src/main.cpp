@@ -1,5 +1,6 @@
 #include "MusicController.h"
 #include "MusicNetworkAccessManagerFactory.h"
+#include "SystemTrayService.h"
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -40,9 +41,12 @@ int main(int argc, char *argv[]) {
     app.setOrganizationName(QStringLiteral("NextKde"));
     app.setApplicationVersion(QStringLiteral(MUSIC_VERSION));
     app.setDesktopFileName(QStringLiteral("kmusic"));
+    app.setQuitOnLastWindowClosed(false);
+    app.setWindowIcon(SystemTrayService::buildAppIcon());
     QQuickStyle::setStyle(QStringLiteral("Basic"));
     QQuickWindow::setDefaultAlphaBuffer(true);
     MusicController music;
+    SystemTrayService systemTray(&music);
     MusicNetworkAccessManagerFactory qmlNetworkFactory;
     QQmlApplicationEngine engine;
     engine.setNetworkAccessManagerFactory(&qmlNetworkFactory);
@@ -51,10 +55,18 @@ int main(int argc, char *argv[]) {
     QString language = settings.value("UserPreferences/language", "system").toString();
     if (!QStringList{"system", "en", "zh_CN"}.contains(language)) language = "system";
     languagePreferences.insert("selection", language);
-    const auto applyLanguage = [&engine](const QString &selection) {
+    const auto isChineseUi = [](const QString &selection) {
+        if (selection == QLatin1String("zh_CN")) return true;
+        if (selection == QLatin1String("en")) return false;
+        const auto languages = QLocale::system().uiLanguages();
+        const QString first = languages.isEmpty() ? QLocale::system().name() : languages.first();
+        return first.startsWith(QLatin1String("zh"), Qt::CaseInsensitive);
+    };
+    const auto applyLanguage = [&engine, &systemTray, isChineseUi](const QString &selection) {
         const auto languages = QLocale::system().uiLanguages();
         engine.setUiLanguage(selection == "system"
             ? (languages.isEmpty() ? QLocale::system().name() : languages.first()) : selection);
+        systemTray.setChinese(isChineseUi(selection));
     };
     applyLanguage(language);
     QObject::connect(&languagePreferences, &QQmlPropertyMap::valueChanged, &engine,
@@ -64,6 +76,7 @@ int main(int argc, char *argv[]) {
             applyLanguage(value.toString());
         });
     engine.rootContext()->setContextProperty("languagePreferences", &languagePreferences);
+    engine.rootContext()->setContextProperty(QStringLiteral("systemTray"), &systemTray);
     engine.setInitialProperties({{QStringLiteral("music"), QVariant::fromValue(&music)}});
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
         [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);

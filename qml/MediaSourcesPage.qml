@@ -8,6 +8,8 @@ ScrollView {
     id: page
     required property var music
     readonly property var server: music.mediaServer
+    signal saveToPlaylistRequested(int row)
+    signal contextMenuRequested(Item anchor, real localX, real localY, var spec)
     property real bottomContentInset: 0
     property string view: "albums"
     property string submittedQuery: ""
@@ -69,20 +71,44 @@ ScrollView {
         }
         ColumnLayout {
             visible: page.server.connected && page.view !== "albums"; Layout.fillWidth: true; spacing: 2
+            RowLayout {
+                visible: page.server.songs.length > 0
+                Layout.fillWidth: true; Layout.bottomMargin: 6; spacing: 8
+                MusicActionButton { iconName: "mediaPlay"; text: Language.text("Play all", "播放全部"); onClicked: page.music.playMediaSong(0, false) }
+                MusicActionButton { iconName: "plus"; text: Language.text("Add all to queue", "全部加入队列"); onClicked: page.music.enqueueMediaSongs() }
+                Item { Layout.fillWidth: true }
+            }
             Repeater {
                 model: page.server.songs
-                delegate: RowLayout {
+                delegate: Item {
+                    id: mediaRow
                     required property var modelData
                     required property int index
-                    Layout.fillWidth: true; Layout.minimumHeight: 52; spacing: 10
-                    Artwork { Layout.preferredWidth: 40; Layout.preferredHeight: 40; radius: 5; source: modelData.artwork; title: modelData.title }
-                    ColumnLayout {
-                        Layout.fillWidth: true; spacing: 2
-                        Label { textFormat: Text.PlainText; Layout.fillWidth: true; text: modelData.title; elide: Text.ElideRight; color: AppTheme.text }
-                        Label { textFormat: Text.PlainText; Layout.fillWidth: true; text: modelData.artist + " · " + modelData.album; elide: Text.ElideRight; color: AppTheme.mutedText; font.pixelSize: 12 }
+                    Layout.fillWidth: true; implicitHeight: 52
+                    TapHandler {
+                        acceptedButtons: Qt.RightButton
+                        onTapped: eventPoint => page.contextMenuRequested(mediaRow, eventPoint.position.x, eventPoint.position.y, {
+                            source: "media",
+                            row: mediaRow.index,
+                            trackId: -1,
+                            playlistId: -1,
+                            title: mediaRow.modelData.title || "",
+                            artist: mediaRow.modelData.artist || ""
+                        })
                     }
-                    MusicActionButton { iconOnly: true; iconName: "mediaPlay"; Accessible.name: Language.text("Play", "播放"); onClicked: page.music.playMediaSong(index) }
-                    MusicActionButton { iconName: "plus"; iconOnly: true; Accessible.name: Language.text("Add to queue", "加入队列"); onClicked: page.music.playMediaSong(index, true) }
+                    RowLayout {
+                        anchors.fill: parent; spacing: 8
+                        Artwork { Layout.preferredWidth: 40; Layout.preferredHeight: 40; radius: 5; source: mediaRow.modelData.artwork; title: mediaRow.modelData.title }
+                        ColumnLayout {
+                            Layout.fillWidth: true; spacing: 2
+                            Label { textFormat: Text.PlainText; Layout.fillWidth: true; text: mediaRow.modelData.title; elide: Text.ElideRight; color: AppTheme.text }
+                            Label { textFormat: Text.PlainText; Layout.fillWidth: true; text: mediaRow.modelData.artist + " · " + mediaRow.modelData.album; elide: Text.ElideRight; color: AppTheme.mutedText; font.pixelSize: 12 }
+                        }
+                        MusicActionButton { iconOnly: true; iconName: "mediaPlay"; implicitWidth: 28; implicitHeight: 28; Accessible.name: Language.text("Play", "播放"); hint: Accessible.name; onClicked: page.music.playMediaSong(mediaRow.index) }
+                        MusicActionButton { iconOnly: true; iconName: "text_insert"; implicitWidth: 28; implicitHeight: 28; Accessible.name: Language.text("Play next", "下一首播放"); hint: Accessible.name; onClicked: page.music.playMediaSongNext(mediaRow.index) }
+                        MusicActionButton { iconOnly: true; iconName: "plus"; implicitWidth: 28; implicitHeight: 28; Accessible.name: Language.text("Add to queue", "加入队列"); hint: Accessible.name; onClicked: page.music.playMediaSong(mediaRow.index, true) }
+                        MusicActionButton { iconOnly: true; iconName: "playlist"; implicitWidth: 28; implicitHeight: 28; Accessible.name: Language.text("Save to local playlist", "保存到本机歌单"); hint: Accessible.name; onClicked: page.saveToPlaylistRequested(mediaRow.index) }
+                    }
                 }
             }
         }

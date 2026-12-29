@@ -2,6 +2,7 @@
 #include "BilibiliAccountController.h"
 #include "providers/bilibili/BilibiliLibrary.h"
 #include <QVariantList>
+#include <optional>
 class BilibiliLibraryController final : public QObject {
     Q_OBJECT
     QML_ANONYMOUS
@@ -16,14 +17,19 @@ class BilibiliLibraryController final : public QObject {
 public:
     explicit BilibiliLibraryController(MusicProviders::BilibiliSession &, BilibiliAccountController &, QObject *parent = nullptr);
     QVariantList folders() const; QVariantList items() const; QVariantList history() const;
+    std::optional<MusicProviders::MediaItem> itemAt(int row) const;
     QString folderTitle() const { return m_folderTitle; } QString error() const { return m_error; }
     bool busy() const { return m_busy; } bool more() const { return !m_next.isEmpty(); }
     bool showingHistory() const { return m_historyMode; }
     Q_INVOKABLE void retry();
     Q_INVOKABLE void reload(); Q_INVOKABLE void openFolder(int); Q_INVOKABLE void showHistory();
-    Q_INVOKABLE void loadMore(); Q_INVOKABLE void play(int); Q_INVOKABLE void back();
+    Q_INVOKABLE void loadMore(); Q_INVOKABLE void play(int); Q_INVOKABLE void playAll();
+    Q_INVOKABLE void enqueue(int); Q_INVOKABLE void enqueueAll(); Q_INVOKABLE void back();
 signals:
     void changed(); void selected(const MusicProviders::MediaItem &);
+    void tracksSelected(const QList<MusicProviders::MediaItem> &items, int startIndex);
+    void enqueued(const MusicProviders::MediaItem &item);
+    void allEnqueued(const QList<MusicProviders::MediaItem> &items);
 private:
     void reset(); void fetch(bool); bool fail(const MusicProviders::Error &);
     BilibiliAccountController &m_account;

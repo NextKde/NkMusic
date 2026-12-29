@@ -113,6 +113,28 @@ MusicController::MusicController(QObject *parent)
     m_trackTimeout.setInterval(45000);
     m_skipTimer.setSingleShot(true);
     m_skipTimer.setInterval(3000);
+    m_sleepTimer.setParent(this);
+    m_sleepTimer.setObjectName(QStringLiteral("sleepTimer"));
+    m_sleepTimer.setInterval(1000);
+    connect(&m_sleepTimer, &QTimer::timeout, this, [this] {
+        if (m_sleepTimerMode != QLatin1String("minutes")) {
+            m_sleepTimer.stop();
+            return;
+        }
+        --m_sleepTimerRemainingSec;
+        if (m_sleepTimerRemainingSec <= 0) {
+            m_sleepTimer.stop();
+            m_sleepTimerMode = QStringLiteral("off");
+            m_sleepTimerRemainingSec = 0;
+            emit sleepTimerChanged();
+            const QString state = playbackState();
+            if (state == QLatin1String("Playing") || state == QLatin1String("Loading"))
+                pause();
+            emit userMessage(tr("Sleep timer ended — playback paused"));
+            return;
+        }
+        emit sleepTimerChanged();
+    });
     connect(&m_attemptTimeout, &QTimer::timeout, this, [this] {
         schedulePlaybackFailure(tr("音源响应或缓冲超时"));
     });
@@ -190,6 +212,15 @@ MusicController::MusicController(QObject *parent)
             || m_loadedTrackId != currentTrackId() || generation != m_activeEngineGeneration
             || generation != m_engine.generation()) { ++m_ignoredEos; return; }
         ++m_acceptedEos; m_activeEngineGeneration = 0;
+        if (m_sleepTimerMode == QLatin1String("endOfTrack")) {
+            m_sleepTimer.stop();
+            m_sleepTimerMode = QStringLiteral("off");
+            m_sleepTimerRemainingSec = 0;
+            emit sleepTimerChanged();
+            stop();
+            emit userMessage(tr("Sleep timer ended — playback stopped"));
+            return;
+        }
         m_failedTracks.clear(); advance(true);
     });
 
@@ -898,10 +929,22 @@ qint64 MusicController::storeOnlineTrack(int row)
 
 void MusicController::playOnlineRow(int row)
 {
-    const qint64 id = storeOnlineTrack(row);
-    if (id < 0)
+    const auto visible = m_onlineModel.visibleTracks();
+    if (row < 0 || row >= visible.size())
         return;
-    setQueue({id}, 0);
+    QList<qint64> ids;
+    ids.reserve(visible.size());
+    for (const auto &track : visible) {
+        QString error;
+        const qint64 id = m_database.addExternalTrack(track, &error);
+        if (id < 0) {
+            setError(error);
+            return;
+        }
+        ids.append(id);
+    }
+    refreshLibrary();
+    setQueue(ids, row);
     startCurrentTrack();
 }
 
@@ -1033,35 +1076,46 @@ void MusicController::playArtist(const QString &artist)
 
 void MusicController::enqueueTrack(qlonglong trackId)
 {
-    if (!findTrack(trackId))
+    const auto track = findTrack(trackId);
+    if (!track)
         return;
+    const bool wasEmpty = m_queueIndex < 0;
     m_queueIds.append(trackId);
-    if (m_queueIndex < 0)
+    if (wasEmpty)
         m_queueIndex = 0;
     resetShuffleRound();
     refreshQueueModel();
     persistQueue();
     emit queueChanged();
+    if (wasEmpty)
+        emit currentTrackChanged();
+    emit userMessage(tr("Added to queue: %1").arg(track->title));
 }
 
 void MusicController::playTrackNext(qlonglong trackId)
 {
-    if (!findTrack(trackId))
+    const auto track = findTrack(trackId);
+    if (!track)
         return;
     const int existing = m_queueIds.indexOf(trackId);
     if (existing >= 0) {
         moveQueueRowNext(existing);
+        emit userMessage(tr("Playing next: %1").arg(track->title));
         return;
     }
+    const bool wasEmpty = m_queueIndex < 0;
     const int position = std::clamp(m_queueIndex + 1, 0,
                                     static_cast<int>(m_queueIds.size()));
     m_queueIds.insert(position, trackId);
-    if (m_queueIndex < 0)
+    if (wasEmpty)
         m_queueIndex = 0;
     resetShuffleRound();
     refreshQueueModel();
     persistQueue();
     emit queueChanged();
+    if (wasEmpty)
+        emit currentTrackChanged();
+    emit userMessage(tr("Playing next: %1").arg(track->title));
 }
 
 bool MusicController::isTrackQueued(qlonglong trackId) const
@@ -1077,6 +1131,23 @@ void MusicController::moveQueueRowNext(int row)
     const qint64 id = m_queueIds.takeAt(row);
     if (row < m_queueIndex) --m_queueIndex;
     m_queueIds.insert(std::clamp(m_queueIndex + 1, 0, int(m_queueIds.size())), id);
+    resetShuffleRound();
+    refreshQueueModel();
+    persistQueue();
+    emit queueChanged();
+}
+
+void MusicController::moveQueueRow(int from, int to)
+{
+    if (from < 0 || from >= m_queueIds.size() || to < 0 || to >= m_queueIds.size() || from == to)
+        return;
+    m_queueIds.move(from, to);
+    if (m_queueIndex == from)
+        m_queueIndex = to;
+    else if (from < m_queueIndex && to >= m_queueIndex)
+        --m_queueIndex;
+    else if (from > m_queueIndex && to <= m_queueIndex)
+        ++m_queueIndex;
     resetShuffleRound();
     refreshQueueModel();
     persistQueue();
@@ -1419,10 +1490,7 @@ void MusicController::setOnlineQuality(const QString &quality)
 
 bool MusicController::preparePlaylistTrack(const QString &source, qlonglong rowOrId)
 {
-    if (source == "online") m_preparedPlaylistTrack = m_onlineModel.trackAt(int(rowOrId));
-    else if (source == "album") m_preparedPlaylistTrack = m_albumTracksModel.trackAt(int(rowOrId));
-    else if (source == "library") m_preparedPlaylistTrack = findTrack(rowOrId);
-    else m_preparedPlaylistTrack.reset();
+    m_preparedPlaylistTrack = favoriteCandidate(source, rowOrId);
     emit preparedPlaylistTrackChanged();
     return m_preparedPlaylistTrack.has_value();
 }
@@ -1434,6 +1502,7 @@ bool MusicController::savePreparedPlaylistTrack(qlonglong playlistId)
     // The playlist model refresh can destroy the invoking row delegate. Let the
     // stable window close its picker before refreshing those delegates.
     emit preparedPlaylistTrackSaved();
+    emit userMessage(tr("Saved to playlist"));
     refreshLibrary();
     return true;
 }
@@ -1448,6 +1517,24 @@ std::optional<TrackRecord> MusicController::favoriteCandidate(const QString &sou
     if (source == "online") return m_onlineModel.trackAt(int(rowOrId));
     if (source == "album") return m_albumTracksModel.trackAt(int(rowOrId));
     if (source == "library") return findTrack(rowOrId);
+    if (source.startsWith(QLatin1String("discovery:"))) {
+        const auto tracks = m_discoveryTracks.value(source.mid(10));
+        if (rowOrId >= 0 && rowOrId < tracks.size()) return tracks.at(int(rowOrId));
+        return {};
+    }
+    if (source.startsWith(QLatin1String("personal:"))) {
+        const auto tracks = m_personalTracks.value(source.mid(9));
+        if (rowOrId >= 0 && rowOrId < tracks.size()) return tracks.at(int(rowOrId));
+        return {};
+    }
+    if (source == "media") {
+        const auto tracks = m_mediaServer.tracks();
+        if (rowOrId >= 0 && rowOrId < tracks.size()) return tracks.at(int(rowOrId));
+        return {};
+    }
+    if (source.startsWith(QLatin1String("bilibili"))) {
+        return m_bilibili.trackForSource(source, int(rowOrId));
+    }
     return {};
 }
 bool MusicController::isTrackFavorite(const QString &source, qlonglong rowOrId) const
@@ -1459,9 +1546,41 @@ void MusicController::toggleTrackFavorite(const QString &source, qlonglong rowOr
 {
     const auto track = favoriteCandidate(source, rowOrId);
     if (!track) return;
+    const bool nextFavorite = !m_favoritePaths.contains(track->path);
     QString error;
-    if (m_database.setTrackFavorite(*track, !m_favoritePaths.contains(track->path), &error) < 0) { setError(error); return; }
+    if (m_database.setTrackFavorite(*track, nextFavorite, &error) < 0) { setError(error); return; }
+    emit userMessage(nextFavorite ? tr("Added to favorites") : tr("Removed from favorites"));
     refreshLibrary();
+}
+void MusicController::setSleepTimerMinutes(int minutes)
+{
+    if (minutes <= 0) {
+        cancelSleepTimer();
+        return;
+    }
+    m_sleepTimerMode = QStringLiteral("minutes");
+    m_sleepTimerRemainingSec = minutes * 60;
+    m_sleepTimer.start();
+    emit sleepTimerChanged();
+    emit userMessage(tr("Sleep timer set for %1 min").arg(minutes));
+}
+void MusicController::setSleepTimerEndOfTrack()
+{
+    m_sleepTimer.stop();
+    m_sleepTimerMode = QStringLiteral("endOfTrack");
+    m_sleepTimerRemainingSec = 0;
+    emit sleepTimerChanged();
+    emit userMessage(tr("Playback will stop after this track"));
+}
+void MusicController::cancelSleepTimer()
+{
+    if (!sleepTimerActive())
+        return;
+    m_sleepTimer.stop();
+    m_sleepTimerMode = QStringLiteral("off");
+    m_sleepTimerRemainingSec = 0;
+    emit sleepTimerChanged();
+    emit userMessage(tr("Sleep timer canceled"));
 }
 void MusicController::refreshRecent()
 {
@@ -2329,10 +2448,59 @@ void MusicController::playPersonalSong(const QString &section, int row)
     if (!m_ready || !m_account.authenticated() || (section != QLatin1String("likedSongs") && section != QLatin1String("recentSongs"))) return;
     const auto tracks = m_personalTracks.value(section);
     if (row < 0 || row >= tracks.size()) return;
+    QList<qint64> ids;
+    ids.reserve(tracks.size());
+    for (const auto &track : tracks) {
+        QString error;
+        const auto id = m_database.addExternalTrack(track, &error);
+        if (id < 0) { setError(error); return; }
+        ids.append(id);
+    }
+    refreshLibrary(); setQueue(ids, row); startCurrentTrack();
+}
+void MusicController::enqueuePersonalSong(const QString &section, int row)
+{
+    if (!m_ready || !m_account.authenticated() || (section != QLatin1String("likedSongs") && section != QLatin1String("recentSongs"))) return;
+    const auto tracks = m_personalTracks.value(section);
+    if (row < 0 || row >= tracks.size()) return;
     QString error;
     const auto id = m_database.addExternalTrack(tracks.at(row), &error);
     if (id < 0) { setError(error); return; }
-    refreshLibrary(); setQueue({id}, 0); startCurrentTrack();
+    refreshLibrary(); enqueueTrack(id);
+}
+void MusicController::enqueuePersonalSection(const QString &section)
+{
+    if (!m_ready || !m_account.authenticated() || (section != QLatin1String("likedSongs") && section != QLatin1String("recentSongs"))) return;
+    const auto tracks = m_personalTracks.value(section);
+    if (tracks.isEmpty()) return;
+    QList<qint64> ids;
+    ids.reserve(tracks.size());
+    for (const auto &track : tracks) {
+        QString error;
+        const auto id = m_database.addExternalTrack(track, &error);
+        if (id < 0) { setError(error); return; }
+        ids.append(id);
+    }
+    const bool wasEmpty = m_queueIndex < 0;
+    m_queueIds.append(ids);
+    if (wasEmpty) m_queueIndex = 0;
+    resetShuffleRound();
+    refreshLibrary();
+    persistQueue();
+    emit queueChanged();
+    if (wasEmpty) emit currentTrackChanged();
+    emit userMessage(tr("Added %1 songs to queue").arg(ids.size()));
+}
+void MusicController::playPersonalNext(const QString &section, int row)
+{
+    if (!m_ready || !m_account.authenticated() || (section != QLatin1String("likedSongs") && section != QLatin1String("recentSongs"))) return;
+    const auto tracks = m_personalTracks.value(section);
+    if (row < 0 || row >= tracks.size()) return;
+    QString error;
+    const auto id = m_database.addExternalTrack(tracks.at(row), &error);
+    if (id < 0) { setError(error); return; }
+    refreshLibrary();
+    playTrackNext(id);
 }
 
 void MusicController::reloadDiscovery()
@@ -2379,12 +2547,65 @@ void MusicController::playDiscoverySong(const QString &section, int row)
     if (section == QLatin1String("dailySongs") && !m_account.authenticated()) return;
     const auto tracks = m_discoveryTracks.value(section);
     if (row < 0 || row >= tracks.size()) return;
+    QList<qint64> ids;
+    ids.reserve(tracks.size());
+    for (const auto &track : tracks) {
+        QString error;
+        const qint64 id = m_database.addExternalTrack(track, &error);
+        if (id < 0) { setError(error); return; }
+        ids.append(id);
+    }
+    refreshLibrary();
+    setQueue(ids, row); // Queue the whole section starting from the clicked song.
+    startCurrentTrack(); // Reuses current-account URL resolve and preview/rights handling.
+}
+void MusicController::enqueueDiscoverySong(const QString &section, int row)
+{
+    if (!m_ready || (section != QLatin1String("newSongs") && section != QLatin1String("dailySongs"))) return;
+    if (section == QLatin1String("dailySongs") && !m_account.authenticated()) return;
+    const auto tracks = m_discoveryTracks.value(section);
+    if (row < 0 || row >= tracks.size()) return;
     QString error;
     const qint64 id = m_database.addExternalTrack(tracks.at(row), &error);
     if (id < 0) { setError(error); return; }
     refreshLibrary();
-    setQueue({id}, 0); // Explicit click only; browsing never saves or alters playback.
-    startCurrentTrack(); // Reuses current-account URL resolve and preview/rights handling.
+    enqueueTrack(id);
+}
+void MusicController::enqueueDiscoverySection(const QString &section)
+{
+    if (!m_ready || (section != QLatin1String("newSongs") && section != QLatin1String("dailySongs"))) return;
+    if (section == QLatin1String("dailySongs") && !m_account.authenticated()) return;
+    const auto tracks = m_discoveryTracks.value(section);
+    if (tracks.isEmpty()) return;
+    QList<qint64> ids;
+    ids.reserve(tracks.size());
+    for (const auto &track : tracks) {
+        QString error;
+        const qint64 id = m_database.addExternalTrack(track, &error);
+        if (id < 0) { setError(error); return; }
+        ids.append(id);
+    }
+    const bool wasEmpty = m_queueIndex < 0;
+    m_queueIds.append(ids);
+    if (wasEmpty) m_queueIndex = 0;
+    resetShuffleRound();
+    refreshLibrary();
+    persistQueue();
+    emit queueChanged();
+    if (wasEmpty) emit currentTrackChanged();
+    emit userMessage(tr("Added %1 songs to queue").arg(ids.size()));
+}
+void MusicController::playDiscoveryNext(const QString &section, int row)
+{
+    if (!m_ready || (section != QLatin1String("newSongs") && section != QLatin1String("dailySongs"))) return;
+    if (section == QLatin1String("dailySongs") && !m_account.authenticated()) return;
+    const auto tracks = m_discoveryTracks.value(section);
+    if (row < 0 || row >= tracks.size()) return;
+    QString error;
+    const qint64 id = m_database.addExternalTrack(tracks.at(row), &error);
+    if (id < 0) { setError(error); return; }
+    refreshLibrary();
+    playTrackNext(id);
 }
 void MusicController::openDiscoveryAlbum(int row)
 {
@@ -2455,10 +2676,13 @@ void MusicController::enqueueOnlineAlbum()
 {
     const auto ids = storeAlbumTracks();
     if (ids.isEmpty()) return;
-    m_queueIds.append(ids); if (m_queueIndex < 0) m_queueIndex = 0;
+    const bool wasEmpty = m_queueIndex < 0;
+    m_queueIds.append(ids); if (wasEmpty) m_queueIndex = 0;
     resetShuffleRound();
     refreshQueueModel(); persistQueue(); emit queueChanged();
+    if (wasEmpty) emit currentTrackChanged();
     m_albumMessage = tr("Added %1 songs to the queue").arg(ids.size()); emit onlineAlbumChanged();
+    emit userMessage(tr("Added %1 songs to queue").arg(ids.size()));
 }
 void MusicController::enqueueAlbumRow(int row)
 {
@@ -2468,6 +2692,15 @@ void MusicController::enqueueAlbumRow(int row)
     if (id < 0) { setError(error); return; }
     refreshLibrary(); enqueueTrack(id);
     m_albumMessage = tr("Added to the queue"); emit onlineAlbumChanged();
+}
+void MusicController::playAlbumRowNext(int row)
+{
+    const auto track = m_albumTracksModel.trackAt(row);
+    if (!track) return;
+    QString error; const auto id = m_database.addExternalTrack(*track, &error);
+    if (id < 0) { setError(error); return; }
+    refreshLibrary(); playTrackNext(id);
+    m_albumMessage = tr("Playing next"); emit onlineAlbumChanged();
 }
 QString MusicController::currentProviderId() const
 {
@@ -2574,10 +2807,55 @@ void MusicController::playMediaSong(int row, bool enqueue)
 {
     const auto tracks = m_mediaServer.tracks();
     if (row < 0 || row >= tracks.size() || !m_mediaServer.connected()) return;
+    if (enqueue) {
+        QString error;
+        const auto id = m_database.addExternalTrack(tracks.at(row), &error);
+        if (id < 0) { setError(error); return; }
+        refreshLibrary();
+        enqueueTrack(id);
+        return;
+    }
+    QList<qint64> ids;
+    ids.reserve(tracks.size());
+    for (const auto &track : tracks) {
+        QString error;
+        const auto id = m_database.addExternalTrack(track, &error);
+        if (id < 0) { setError(error); return; }
+        ids.append(id);
+    }
+    refreshLibrary();
+    setQueue(ids, row);
+    startCurrentTrack();
+}
+void MusicController::enqueueMediaSongs()
+{
+    const auto tracks = m_mediaServer.tracks();
+    if (tracks.isEmpty() || !m_mediaServer.connected()) return;
+    QList<qint64> ids;
+    ids.reserve(tracks.size());
+    for (const auto &track : tracks) {
+        QString error;
+        const auto id = m_database.addExternalTrack(track, &error);
+        if (id < 0) { setError(error); return; }
+        ids.append(id);
+    }
+    const bool wasEmpty = m_queueIndex < 0;
+    m_queueIds.append(ids);
+    if (wasEmpty) m_queueIndex = 0;
+    resetShuffleRound();
+    refreshLibrary();
+    persistQueue();
+    emit queueChanged();
+    if (wasEmpty) emit currentTrackChanged();
+    emit userMessage(tr("Added %1 songs to queue").arg(ids.size()));
+}
+void MusicController::playMediaSongNext(int row)
+{
+    const auto tracks = m_mediaServer.tracks();
+    if (row < 0 || row >= tracks.size() || !m_mediaServer.connected()) return;
     QString error;
     const auto id = m_database.addExternalTrack(tracks.at(row), &error);
     if (id < 0) { setError(error); return; }
     refreshLibrary();
-    if (enqueue) enqueueTrack(id);
-    else { setQueue({id}, 0); startCurrentTrack(); }
+    playTrackNext(id);
 }

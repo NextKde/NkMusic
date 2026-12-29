@@ -119,6 +119,9 @@ class MusicController : public QObject {
     Q_PROPERTY(bool canGoNext READ canGoNext NOTIFY queueChanged)
     Q_PROPERTY(bool canGoPrevious READ canGoPrevious NOTIFY queueChanged)
     Q_PROPERTY(int queueIndex READ queueIndex NOTIFY queueChanged)
+    Q_PROPERTY(bool sleepTimerActive READ sleepTimerActive NOTIFY sleepTimerChanged)
+    Q_PROPERTY(QString sleepTimerMode READ sleepTimerMode NOTIFY sleepTimerChanged)
+    Q_PROPERTY(int sleepTimerRemainingSec READ sleepTimerRemainingSec NOTIFY sleepTimerChanged)
 
     Q_PROPERTY(QVariantList availableTranscodeFormats READ availableTranscodeFormats CONSTANT)
     Q_PROPERTY(bool transcoding READ transcoding NOTIFY transcodeChanged)
@@ -175,14 +178,21 @@ public:
     Q_INVOKABLE void playOnlineAlbumRow(int row);
     Q_INVOKABLE void enqueueOnlineAlbum();
     Q_INVOKABLE void enqueueAlbumRow(int row);
+    Q_INVOKABLE void playAlbumRowNext(int row);
     QVariantMap personalFeed() const { return m_personalFeed; }
     Q_INVOKABLE void reloadPersonal();
     Q_INVOKABLE void loadMorePersonal(const QString &section);
     Q_INVOKABLE void openPersonalItem(const QString &section, int row);
     Q_INVOKABLE void playPersonalSong(const QString &section, int row);
+    Q_INVOKABLE void enqueuePersonalSong(const QString &section, int row);
+    Q_INVOKABLE void enqueuePersonalSection(const QString &section);
+    Q_INVOKABLE void playPersonalNext(const QString &section, int row);
     QVariantMap discoveryFeed() const { return m_discoveryFeed; }
     Q_INVOKABLE void openDiscoveryItem(const QString &section, int row);
     Q_INVOKABLE void playDiscoverySong(const QString &section, int row);
+    Q_INVOKABLE void enqueueDiscoverySong(const QString &section, int row);
+    Q_INVOKABLE void enqueueDiscoverySection(const QString &section);
+    Q_INVOKABLE void playDiscoveryNext(const QString &section, int row);
     QVariantList discoveryAlbums() const { return m_discoveryAlbums; }
     bool discoveryLoading() const { return m_discoveryLoading; }
     QString discoveryError() const { return m_discoveryError; }
@@ -244,6 +254,12 @@ public:
     bool canGoNext() const;
     bool canGoPrevious() const;
     int queueIndex() const;
+    bool sleepTimerActive() const { return m_sleepTimerMode != QLatin1String("off"); }
+    QString sleepTimerMode() const { return m_sleepTimerMode; }
+    int sleepTimerRemainingSec() const { return m_sleepTimerRemainingSec; }
+    Q_INVOKABLE void setSleepTimerMinutes(int minutes);
+    Q_INVOKABLE void setSleepTimerEndOfTrack();
+    Q_INVOKABLE void cancelSleepTimer();
 
     QVariantList availableTranscodeFormats() const;
     bool transcoding() const;
@@ -276,6 +292,7 @@ public:
     Q_INVOKABLE void enqueueTrack(qlonglong trackId);
     Q_INVOKABLE void playTrackNext(qlonglong trackId);
     Q_INVOKABLE void moveQueueRowNext(int row);
+    Q_INVOKABLE void moveQueueRow(int from, int to);
     Q_INVOKABLE bool isTrackQueued(qlonglong trackId) const;
     Q_INVOKABLE QVariantMap trackDeletionInfo(qlonglong trackId) const;
     Q_INVOKABLE bool deleteTrack(qlonglong trackId, const QString &expectedPath);
@@ -305,6 +322,7 @@ public:
     Q_INVOKABLE void addTrackToPlaylist(qlonglong playlistId, qlonglong trackId);
     Q_INVOKABLE void removeTrackFromPlaylist(qlonglong playlistId, qlonglong trackId);
     Q_INVOKABLE void playPlaylist(qlonglong playlistId);
+    Q_INVOKABLE void saveBilibiliDetailAsPlaylist(bool collection);
 
     Q_INVOKABLE void transcodeTrack(qlonglong trackId, const QString &outputUrl,
                                     const QString &formatId, bool overwrite = true);
@@ -315,6 +333,8 @@ public:
 
     SubsonicProvider *mediaServer() { return &m_mediaServer; }
     Q_INVOKABLE void playMediaSong(int row, bool enqueue = false);
+    Q_INVOKABLE void enqueueMediaSongs();
+    Q_INVOKABLE void playMediaSongNext(int row);
     bool restorePlayback() const { return m_restorePlayback; }
     bool startupAutoplay() const { return m_startupAutoplay; }
     void setRestorePlayback(bool enabled);
@@ -367,6 +387,7 @@ signals:
     void playbackModeChanged();
     void librarySearchChanged();
     void queueChanged();
+    void sleepTimerChanged();
     void transcodeChanged();
     void seeked(qlonglong positionMs);
     void raiseRequested();
@@ -453,6 +474,9 @@ private:
     QTimer m_attemptTimeout;
     QTimer m_trackTimeout;
     QTimer m_skipTimer;
+    QTimer m_sleepTimer;
+    QString m_sleepTimerMode = QStringLiteral("off");
+    int m_sleepTimerRemainingSec = 0;
     QStringList m_sourceCandidates;
     QStringList m_playbackAttempts;
     QString m_attemptName;

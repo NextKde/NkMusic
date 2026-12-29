@@ -4,6 +4,7 @@
 #include <QProcess>
 #include <QJsonObject>
 #include <QHash>
+#include <QTimer>
 #include <QUrl>
 #include <functional>
 
@@ -67,6 +68,8 @@ private:
     void setSearching(bool searching);
     void setError(const QString &message);
     QProcess m_process;
+    QTimer m_idleTimer;
+    bool m_idleStopping = false;
     QByteArray m_buffer;
     QHash<qint64, Callback> m_pending;
     QString m_errorMessage;

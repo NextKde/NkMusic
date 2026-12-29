@@ -26,17 +26,33 @@ QString failureText(const QJsonObject &data) {
 }
 }
 OnlineMusicProvider::OnlineMusicProvider(QObject *parent) : QObject(parent) {
+    m_idleTimer.setSingleShot(true);
+    m_idleTimer.setInterval(120000);
+    connect(&m_idleTimer, &QTimer::timeout, this, [this] {
+        if (!m_pending.isEmpty() || m_process.state() == QProcess::NotRunning) return;
+        m_idleStopping = true;
+        m_process.terminate();
+        QTimer::singleShot(1000, this, [this] {
+            if (m_idleStopping && m_process.state() != QProcess::NotRunning)
+                m_process.kill();
+        });
+    });
     connect(&m_process, &QProcess::readyReadStandardOutput, this, &OnlineMusicProvider::readOutput);
     connect(&m_process, &QProcess::readyReadStandardError, this, [this] { m_process.readAllStandardError(); });
     connect(&m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
+        if (m_idleStopping) return;
         failPending(error == QProcess::FailedToStart
             ? tr("NetEase helper could not start. Install Node.js 22.19 or newer.")
             : tr("NetEase connection interrupted. Retry the request."));
     });
-    connect(&m_process, &QProcess::finished, this, [this](int, QProcess::ExitStatus) { failPending(tr("NetEase helper exited; retry the request.")); });
+    connect(&m_process, &QProcess::finished, this, [this](int, QProcess::ExitStatus) {
+        if (m_idleStopping) { m_idleStopping = false; m_buffer.clear(); return; }
+        failPending(tr("NetEase helper exited; retry the request."));
+    });
 }
 OnlineMusicProvider::~OnlineMusicProvider() {
     // Shutdown must not deliver pending requests into partially destroyed owners.
+    m_idleTimer.stop();
     QObject::disconnect(&m_process, nullptr, this, nullptr);
     m_pending.clear();
     if (m_process.state() != QProcess::NotRunning) {
@@ -55,6 +71,8 @@ void OnlineMusicProvider::failPending(const QString &message) {
 }
 void OnlineMusicProvider::request(const QString &action, const QJsonObject &params, Callback callback) {
     if (m_pending.size() >= 16) { callback({{"ok", false}, {"message", tr("Too many pending requests; wait and retry.")}}); return; }
+    m_idleTimer.stop();
+    m_idleStopping = false;
     if (m_process.state() == QProcess::NotRunning) {
         QString providerDir = qEnvironmentVariable("KMUSIC_PROVIDER_DIR");
         if (providerDir.isEmpty()) providerDir = QDir(QCoreApplication::applicationDirPath()).filePath("providers");
@@ -65,7 +83,7 @@ void OnlineMusicProvider::request(const QString &action, const QJsonObject &para
         const QString node = QStandardPaths::findExecutable(QStringLiteral("node"));
         if (node.isEmpty()) { callback({{"ok", false}, {"message", tr("Install Node.js 22.19 or newer for the NetEase provider.")}}); return; }
         m_process.setProgram(node);
-        m_process.setArguments({helper});
+        m_process.setArguments({QStringLiteral("--max-old-space-size=64"), helper});
         m_process.start();
         // The child may restart after a transport/process failure. Restore its
         // private session before queued requests; id0 has no public callback.
@@ -80,6 +98,7 @@ void OnlineMusicProvider::request(const QString &action, const QJsonObject &para
         if (!m_pending.contains(id)) return;
         const auto done = m_pending.take(id);
         done({{"ok", false}, {"category", "network"}, {"message", tr("NetEase request timed out; retry.")}});
+        if (m_pending.isEmpty()) m_idleTimer.start();
     });
 }
 void OnlineMusicProvider::readOutput() {
@@ -97,6 +116,8 @@ void OnlineMusicProvider::readOutput() {
         if (data.value("sessionExpired").toBool()) emit sessionExpired();
         const auto done = m_pending.take(id); done(data);
     }
+    if (m_pending.isEmpty() && m_process.state() != QProcess::NotRunning)
+        m_idleTimer.start();
 }
 void OnlineMusicProvider::search(const QString &query, int limit) {
     const quint64 generation = ++m_generation;

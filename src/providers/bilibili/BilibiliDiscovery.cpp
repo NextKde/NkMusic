@@ -40,7 +40,7 @@ Result<Page<MediaItem>> BilibiliDiscovery::decode(const QString &section, const 
         const auto cid = video.value("cid").toVariant().toLongLong();
         const auto creator = section == "recommendations" ? video.value("author").toObject().value("name").toString()
             : section == "popular" ? video.value("username").toString() : row.value("author").toString();
-        page.items.append({{{"bilibili", {}, {}}, id, cid > 0 ? QString::number(cid) : QString{}}, title, creator, image, video.value("duration").toVariant().toLongLong() * 1000});
+        page.items.append({{{"bilibili", {}, {}}, id, cid > 0 ? QString::number(cid) : QString{}}, title, creator, image, video.value("duration").toVariant().toLongLong() * 1000, qMax(1, video.value("videos").toInt(1))});
     }
     const int batch = cursor.isEmpty() ? 1 : cursor.toInt();
     if (section == "recommendations" && raw.size() >= 15 && batch < 100) page.nextCursor = QString::number(batch + 1);

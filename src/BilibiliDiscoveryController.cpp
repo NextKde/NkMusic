@@ -14,7 +14,7 @@ QVariantMap BilibiliDiscoveryController::sections() const {
     QVariantMap result;
     for (auto it = m_sections.cbegin(); it != m_sections.cend(); ++it) {
         QVariantList rows;
-        for (const auto &item : it->items) rows.append(QVariantMap{{"providerId", item.id.item}, {"title", item.title}, {"artist", item.creator}, {"artwork", item.artwork}});
+        for (const auto &item : it->items) rows.append(QVariantMap{{"providerId", item.id.item}, {"title", item.title}, {"artist", item.creator}, {"artwork", item.artwork}, {"partCount", item.partCount}});
         result.insert(it.key(), QVariantMap{{"items", rows}, {"loading", it->loading}, {"error", it->error}, {"more", !it->next.isEmpty()}, {"loaded", it->loaded}});
     }
     return result;
@@ -62,12 +62,49 @@ void BilibiliDiscoveryController::fetch(const QString &section, bool more) {
         emit changed();
     });
 }
+std::optional<MediaItem> BilibiliDiscoveryController::itemAt(const QString &section, int row) const {
+    if (!m_sections.contains(section)) return std::nullopt;
+    const auto &items = m_sections[section].items;
+    if (row < 0 || row >= items.size()) return std::nullopt;
+    auto item = items[row];
+    if (section == "following" && (!m_account.authenticated() || item.id.scope != m_account.scope())) return std::nullopt;
+    // Private membership does not become a persisted media identity.
+    item.id.scope.account.clear();
+    return item;
+}
 void BilibiliDiscoveryController::play(const QString &section, int row) {
     if (!m_sections.contains(section)) return;
     const auto &items = m_sections[section].items;
     if (row < 0 || row >= items.size()) return;
-    auto item = items[row];
-    if (section == "following" && (!m_account.authenticated() || item.id.scope != m_account.scope())) return;
-    // Private membership does not become a persisted media identity.
-    item.id.scope.account.clear(); emit selected(item);
+    if (section == "following" && !m_account.authenticated()) return;
+    QList<MediaItem> list;
+    list.reserve(items.size());
+    int startIndex = -1;
+    for (int i = 0; i < items.size(); ++i) {
+        if (section == "following" && items[i].id.scope != m_account.scope()) continue;
+        if (i == row) startIndex = int(list.size());
+        auto copy = items[i];
+        // Private membership does not become a persisted media identity.
+        copy.id.scope.account.clear();
+        list.append(copy);
+    }
+    if (startIndex >= 0 && !list.isEmpty()) emit tracksSelected(list, startIndex);
+}
+void BilibiliDiscoveryController::enqueue(const QString &section, int row) {
+    const auto item = itemAt(section, row);
+    if (item) emit enqueued(*item);
+}
+void BilibiliDiscoveryController::enqueueSection(const QString &section) {
+    if (!m_sections.contains(section)) return;
+    if (section == "following" && !m_account.authenticated()) return;
+    const auto &items = m_sections[section].items;
+    QList<MediaItem> list;
+    list.reserve(items.size());
+    for (const auto &item : items) {
+        if (section == "following" && item.id.scope != m_account.scope()) continue;
+        auto copy = item;
+        copy.id.scope.account.clear();
+        list.append(copy);
+    }
+    if (!list.isEmpty()) emit sectionEnqueued(list);
 }

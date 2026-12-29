@@ -10,6 +10,8 @@ Item {
     property string provider: "netease"
     property real bottomContentInset: 0
     property string section: "createdPlaylists"
+    signal saveToPlaylistRequested(string section, int row)
+    signal contextMenuRequested(Item anchor, real localX, real localY, var spec)
     readonly property bool connected: provider === "netease"
     readonly property bool signedIn: connected && music.account.authenticated
     readonly property bool songs: section === "likedSongs" || section === "recentSongs"
@@ -133,29 +135,86 @@ Item {
                 }
             }
             ColumnLayout {
-                Layout.fillWidth: true; spacing: 0; visible: page.songs
+                Layout.fillWidth: true; spacing: 6; visible: page.songs
+                RowLayout {
+                    Layout.fillWidth: true
+                    visible: page.rows.length > 0
+                    spacing: 8
+                    MusicActionButton {
+                        iconName: "mediaPlay"; iconFilled: true; iconSize: 12; iconColor: MusicColors.sidebarAccent
+                        text: Language.text("Play all", "播放全部")
+                        onClicked: page.music.playPersonalSong(page.section, 0)
+                    }
+                    MusicActionButton {
+                        iconName: "plus"; iconSize: 13
+                        text: Language.text("Add all to queue", "全部加入队列")
+                        onClicked: page.music.enqueuePersonalSection(page.section)
+                    }
+                    Item { Layout.fillWidth: true }
+                }
                 Repeater {
                     model: page.songs ? page.rows : []
-                    delegate: AbstractButton {
+                    delegate: Item {
+                        id: personalRow
                         required property var modelData
                         required property int index
                         Layout.fillWidth: true; implicitHeight: 56
-                        hoverEnabled: true
-                        Accessible.name: Language.text("Play ", "播放 ") + (modelData.title || "")
-                        onClicked: page.music.playPersonalSong(page.section, index)
-                        background: Rectangle { radius: 8; color: parent.hovered ? MusicColors.hoverFill : "transparent"; border.width: parent.visualFocus ? 1 : 0; border.color: MusicColors.focus }
-                        contentItem: RowLayout {
-                            spacing: 12
-                            Artwork { Layout.preferredWidth: 40; Layout.preferredHeight: 40; radius: 5; source: modelData.artwork || ""; title: modelData.title || "" }
+                        Accessible.role: Accessible.ListItem
+                        Accessible.name: modelData.title || ""
+                        HoverHandler { id: pRowHover }
+                        Rectangle {
+                            anchors.fill: parent; radius: 8
+                            color: pRowHover.hovered ? MusicColors.hoverFill : "transparent"
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            acceptedButtons: Qt.LeftButton
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: page.music.playPersonalSong(page.section, personalRow.index)
+                        }
+                        TapHandler {
+                            acceptedButtons: Qt.RightButton
+                            onTapped: eventPoint => page.contextMenuRequested(personalRow, eventPoint.position.x, eventPoint.position.y, {
+                                source: "personal:" + page.section,
+                                row: personalRow.index,
+                                trackId: -1,
+                                playlistId: -1,
+                                title: personalRow.modelData.title || "",
+                                artist: personalRow.modelData.artist || ""
+                            })
+                        }
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 8; anchors.rightMargin: 10
+                            spacing: 10
+                            Artwork { Layout.preferredWidth: 40; Layout.preferredHeight: 40; radius: 5; source: personalRow.modelData.artwork || ""; title: personalRow.modelData.title || "" }
                             ColumnLayout {
                                 Layout.fillWidth: true; spacing: 3
-                                Label { textFormat: Text.PlainText; text: modelData.title || ""; Layout.fillWidth: true; elide: Text.ElideRight; color: AppTheme.text; font.pixelSize: 13; font.weight: Font.Medium }
-                                Label { textFormat: Text.PlainText; text: modelData.artist || ""; Layout.fillWidth: true; elide: Text.ElideRight; color: AppTheme.mutedText; font.pixelSize: 11 }
+                                Label { textFormat: Text.PlainText; text: personalRow.modelData.title || ""; Layout.fillWidth: true; elide: Text.ElideRight; color: AppTheme.text; font.pixelSize: 13; font.weight: Font.Medium }
+                                Label { textFormat: Text.PlainText; text: personalRow.modelData.artist || ""; Layout.fillWidth: true; elide: Text.ElideRight; color: AppTheme.mutedText; font.pixelSize: 11 }
                             }
                             Label {
-                                visible: page.section === "recentSongs" && Number(modelData.playedAt || 0) > 0
-                                text: visible ? Qt.formatDateTime(new Date(Number(modelData.playedAt)), "MM-dd hh:mm") : ""
+                                visible: page.section === "recentSongs" && Number(personalRow.modelData.playedAt || 0) > 0
+                                text: visible ? Qt.formatDateTime(new Date(Number(personalRow.modelData.playedAt)), "MM-dd hh:mm") : ""
                                 font.pixelSize: 11; color: AppTheme.mutedText
+                            }
+                            MusicActionButton {
+                                flat: true; iconOnly: true; iconName: "text_insert"; iconSize: 14
+                                implicitWidth: 28; implicitHeight: 28
+                                Accessible.name: Language.text("Play next", "下一首播放"); hint: Accessible.name
+                                onClicked: page.music.playPersonalNext(page.section, personalRow.index)
+                            }
+                            MusicActionButton {
+                                flat: true; iconOnly: true; iconName: "plus"; iconSize: 14
+                                implicitWidth: 28; implicitHeight: 28
+                                Accessible.name: Language.text("Add to queue", "加入队列"); hint: Accessible.name
+                                onClicked: page.music.enqueuePersonalSong(page.section, personalRow.index)
+                            }
+                            MusicActionButton {
+                                flat: true; iconOnly: true; iconName: "playlist"; iconSize: 14
+                                implicitWidth: 28; implicitHeight: 28
+                                Accessible.name: Language.text("Save to local playlist", "保存到本机歌单"); hint: Accessible.name
+                                onClicked: page.saveToPlaylistRequested(page.section, personalRow.index)
                             }
                             VectorIcon { name: "mediaPlay"; filled: true; size: 14; color: MusicColors.sidebarAccent }
                         }

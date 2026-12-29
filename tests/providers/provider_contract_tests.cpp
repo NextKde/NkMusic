@@ -44,6 +44,36 @@ int main(int argc, char **argv)
     CHECK(std::get<Error>(BilibiliDetail::decode(id, "{\"code\":-101}")).code == ErrorCode::AuthenticationRequired);
     CHECK(std::get<Error>(BilibiliDetail::decode(id, "{\"code\":0,\"data\":{}}")).code == ErrorCode::InvalidResponse);
 
+    const QByteArray seasonFixture = QJsonDocument(QJsonObject{{"code", 0}, {"data", QJsonObject{
+        {"bvid", "BV1234567890"}, {"title", "Main Video"}, {"duration", 120},
+        {"owner", QJsonObject{{"name", "Uploader"}}}, {"pic", "//example.com/main.jpg"},
+        {"pages", QJsonArray{QJsonObject{{"cid", 101}, {"part", ""}, {"duration", 120}}}},
+        {"ugc_season", QJsonObject{
+            {"title", "OST Collection"},
+            {"cover", "//example.com/season.jpg"},
+            {"sections", QJsonArray{QJsonObject{
+                {"episodes", QJsonArray{
+                    QJsonObject{{"bvid", "BV1234567890"}, {"cid", 101}, {"title", "Ep 1"},
+                                {"page", QJsonObject{{"duration", 120}}},
+                                {"arc", QJsonObject{{"pic", "//example.com/ep1.jpg"}, {"duration", 120}}}},
+                    QJsonObject{{"bvid", "BV0987654321"}, {"title", "Ep 2"},
+                                {"page", QJsonObject{{"cid", 202}, {"duration", 95}}},
+                                {"arc", QJsonObject{{"author", QJsonObject{{"name", "Guest"}}}}}}
+                }}
+            }}}
+        }}
+    }}}).toJson();
+    auto seasonDecoded = BilibiliDetail::decode(id, seasonFixture);
+    CHECK(std::holds_alternative<MediaDetail>(seasonDecoded));
+    const auto sd = std::get<MediaDetail>(seasonDecoded);
+    CHECK(sd.parts.size() == 1 && sd.parts[0].title == "Main Video" && sd.item.partCount == 1);
+    CHECK(sd.collectionTitle == "OST Collection" && sd.collection.size() == 2);
+    CHECK(sd.collection[0].id.item == "BV1234567890" && sd.collection[0].id.part == "101");
+    CHECK(sd.collection[0].artwork.scheme() == "https" && sd.collection[0].durationMs == 120000);
+    CHECK(sd.collection[1].id.item == "BV0987654321" && sd.collection[1].id.part == "202");
+    CHECK(sd.collection[1].creator == "Guest" && sd.collection[1].artwork.toString() == "https://example.com/season.jpg");
+    CHECK(sd.collection[1].durationMs == 95000);
+
     QTcpServer server;
     CHECK(server.listen(QHostAddress::LocalHost));
     QByteArray response = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}";
