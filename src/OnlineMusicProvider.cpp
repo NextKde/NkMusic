@@ -1,11 +1,6 @@
 #include "OnlineMusicProvider.h"
-#include <QCoreApplication>
-#include <QDir>
-#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
-#include <QStandardPaths>
-#include <QTimer>
 #include <QSet>
 #include <algorithm>
 #include <utility>
@@ -25,99 +20,22 @@ QString failureText(const QJsonObject &data) {
     return message;
 }
 }
-OnlineMusicProvider::OnlineMusicProvider(QObject *parent) : QObject(parent) {
-    m_idleTimer.setSingleShot(true);
-    m_idleTimer.setInterval(120000);
-    connect(&m_idleTimer, &QTimer::timeout, this, [this] {
-        if (!m_pending.isEmpty() || m_process.state() == QProcess::NotRunning) return;
-        m_idleStopping = true;
-        m_process.terminate();
-        QTimer::singleShot(1000, this, [this] {
-            if (m_idleStopping && m_process.state() != QProcess::NotRunning)
-                m_process.kill();
-        });
-    });
-    connect(&m_process, &QProcess::readyReadStandardOutput, this, &OnlineMusicProvider::readOutput);
-    connect(&m_process, &QProcess::readyReadStandardError, this, [this] { m_process.readAllStandardError(); });
-    connect(&m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
-        if (m_idleStopping) return;
-        failPending(error == QProcess::FailedToStart
-            ? tr("NetEase helper could not start. Install Node.js 22.19 or newer.")
-            : tr("NetEase connection interrupted. Retry the request."));
-    });
-    connect(&m_process, &QProcess::finished, this, [this](int, QProcess::ExitStatus) {
-        if (m_idleStopping) { m_idleStopping = false; m_buffer.clear(); return; }
-        failPending(tr("NetEase helper exited; retry the request."));
-    });
+OnlineMusicProvider::OnlineMusicProvider(QObject *parent) : QObject(parent), m_client(this) {
+    connect(&m_client, &MusicProviders::Netease::NeteaseClient::sessionExpired,
+            this, &OnlineMusicProvider::sessionExpired);
 }
-OnlineMusicProvider::~OnlineMusicProvider() {
-    // Shutdown must not deliver pending requests into partially destroyed owners.
-    m_idleTimer.stop();
-    QObject::disconnect(&m_process, nullptr, this, nullptr);
-    m_pending.clear();
-    if (m_process.state() != QProcess::NotRunning) {
-        m_process.kill();
-        m_process.waitForFinished(500);
-    }
-}
+OnlineMusicProvider::~OnlineMusicProvider() = default;
 bool OnlineMusicProvider::searching() const { return m_searching; }
 QString OnlineMusicProvider::errorMessage() const { return m_errorMessage; }
 void OnlineMusicProvider::setSearching(bool searching) { if (m_searching == searching) return; m_searching = searching; emit searchingChanged(); }
 void OnlineMusicProvider::setError(const QString &message) { if (m_errorMessage == message) return; m_errorMessage = message; emit errorMessageChanged(); }
-void OnlineMusicProvider::failPending(const QString &message) {
-    auto pending = std::exchange(m_pending, {});
-    for (const auto &callback : pending) callback({{"ok", false}, {"category", "network"}, {"message", message}});
-    m_buffer.clear();
-}
 void OnlineMusicProvider::request(const QString &action, const QJsonObject &params, Callback callback) {
-    if (m_pending.size() >= 16) { callback({{"ok", false}, {"message", tr("Too many pending requests; wait and retry.")}}); return; }
-    m_idleTimer.stop();
-    m_idleStopping = false;
-    if (m_process.state() == QProcess::NotRunning) {
-        QString providerDir = qEnvironmentVariable("KMUSIC_PROVIDER_DIR");
-        if (providerDir.isEmpty()) providerDir = QDir(QCoreApplication::applicationDirPath()).filePath("providers");
-        if (!QFileInfo::exists(QDir(providerDir).filePath("runtime/helper.js")))
-            providerDir = QDir(QCoreApplication::applicationDirPath()).filePath("../share/kmusic/providers");
-        const QString helper = QDir(providerDir).filePath("runtime/helper.js");
-        if (!QFileInfo::exists(helper)) { callback({{"ok", false}, {"message", tr("NetEase helper is missing from the installation.")}}); return; }
-        const QString node = QStandardPaths::findExecutable(QStringLiteral("node"));
-        if (node.isEmpty()) { callback({{"ok", false}, {"message", tr("Install Node.js 22.19 or newer for the NetEase provider.")}}); return; }
-        m_process.setProgram(node);
-        m_process.setArguments({QStringLiteral("--max-old-space-size=64"), helper});
-        m_process.start();
-        // The child may restart after a transport/process failure. Restore its
-        // private session before queued requests; id0 has no public callback.
-        m_process.write(QJsonDocument(QJsonObject{{"id", 0}, {"action", "sessionRestore"},
-            {"params", QJsonObject{{"cookie", m_sessionCookie}}}}).toJson(QJsonDocument::Compact) + '\n');
-    }
-    const qint64 id = ++m_sequence;
-    m_pending.insert(id, std::move(callback));
-    const QJsonObject message{{"id", id}, {"action", action}, {"params", params}};
-    m_process.write(QJsonDocument(message).toJson(QJsonDocument::Compact) + '\n');
-    QTimer::singleShot(35000, this, [this, id] {
-        if (!m_pending.contains(id)) return;
-        const auto done = m_pending.take(id);
-        done({{"ok", false}, {"category", "network"}, {"message", tr("NetEase request timed out; retry.")}});
-        if (m_pending.isEmpty()) m_idleTimer.start();
-    });
-}
-void OnlineMusicProvider::readOutput() {
-    m_buffer += m_process.readAllStandardOutput();
-    if (m_buffer.size() > 8 * 1024 * 1024) { m_process.kill(); failPending(tr("NetEase response exceeded the size limit.")); return; }
-    int end;
-    while ((end = m_buffer.indexOf('\n')) >= 0) {
-        const auto line = m_buffer.left(end); m_buffer.remove(0, end + 1);
-        const auto data = QJsonDocument::fromJson(line).object();
-        const auto id = data.value("id").toVariant().toLongLong();
-        if (!m_pending.contains(id)) continue;
+    m_client.dispatch(action, params, [this, callback = std::move(callback)](const QJsonObject &data) {
         const auto accountBody = data.value("body").toObject();
         if (data.value("ok").toBool() && !accountBody.value("sessionCookie").toString().isEmpty())
             m_sessionCookie = accountBody.value("sessionCookie").toString();
-        if (data.value("sessionExpired").toBool()) emit sessionExpired();
-        const auto done = m_pending.take(id); done(data);
-    }
-    if (m_pending.isEmpty() && m_process.state() != QProcess::NotRunning)
-        m_idleTimer.start();
+        callback(data);
+    });
 }
 void OnlineMusicProvider::search(const QString &query, int limit) {
     const quint64 generation = ++m_generation;
@@ -246,15 +164,168 @@ QList<TrackRecord> OnlineMusicProvider::parseNeteaseSearch(const QByteArray &pay
     return tracks;
 }
 
-void OnlineMusicProvider::loadLyrics(qint64 trackId, const QString &songId) {
+namespace {
+QString normalizeLyricKey(const QString &value) {
+    QString out;
+    out.reserve(value.size());
+    for (const QChar ch : value.toLower()) {
+        if (ch.isLetterOrNumber())
+            out.append(ch);
+    }
+    return out;
+}
+
+int scoreLyricCandidate(const QString &candTitle, const QString &candArtist, qint64 candDurationMs,
+                        const QString &expectedTitle, const QString &expectedArtist,
+                        qint64 durationMs, bool artistIsUploader) {
+    int score = 0;
+    const QString ct = normalizeLyricKey(candTitle);
+    const QString et = normalizeLyricKey(expectedTitle);
+    if (!ct.isEmpty() && !et.isEmpty()) {
+        if (ct == et) score += 60;
+        else if (et.contains(ct) || ct.contains(et)) {
+            const int shortest = qMin(ct.size(), et.size());
+            const int longest = qMax(ct.size(), et.size());
+            score += qRound(46.0 * shortest / qMax(1, longest));
+        }
+    }
+    if (!artistIsUploader) {
+        const QString ca = normalizeLyricKey(candArtist);
+        const QString ea = normalizeLyricKey(expectedArtist);
+        if (!ca.isEmpty() && !ea.isEmpty()) {
+            if (ca == ea) score += 25;
+            else if (ca.contains(ea) || ea.contains(ca)) score += 16;
+        }
+    }
+    if (durationMs > 0 && candDurationMs > 0) {
+        const qint64 diff = qAbs(candDurationMs - durationMs);
+        if (diff <= 5000) score += 30;
+        else if (diff <= 15000) score += 15;
+        else if (diff <= 30000) score += 5;
+        else if (diff > 60000) score -= 35;
+    }
+    return score;
+}
+} // namespace
+
+void OnlineMusicProvider::loadLyrics(qint64 trackId, const QString &songId, const QString &sourceLabel) {
     const quint64 generation = ++m_lyricGeneration;
-    request("lyric", {{"id", songId}}, [this, trackId, generation](const QJsonObject &response) {
+    const QString label = sourceLabel.isEmpty() ? QStringLiteral("NetEase") : sourceLabel;
+    request("lyric", {{"id", songId}}, [this, trackId, generation, label](const QJsonObject &response) {
         if (generation != m_lyricGeneration) return;
-        if (!response.value("ok").toBool()) { emit lyricsResolved(trackId, {}, failureText(response)); return; }
+        if (!response.value("ok").toBool()) {
+            emit lyricsResolved(trackId, {}, {}, {}, {}, failureText(response));
+            return;
+        }
         const auto body = response.value("body").toObject();
         const QString lrc = body.value("lrc").toObject().value("lyric").toString();
-        emit lyricsResolved(trackId, lrc, lrc.isEmpty() ? tr("Lyrics unavailable from NetEase") : QString{});
+        QString tlyric = body.value("tlyric").toObject().value("lyric").toString();
+        if (tlyric.isEmpty()) tlyric = body.value("ytlrc").toObject().value("lyric").toString();
+        QString romalrc = body.value("romalrc").toObject().value("lyric").toString();
+        if (romalrc.isEmpty()) romalrc = body.value("yromalrc").toObject().value("lyric").toString();
+        const QString primary = lrc.isEmpty() ? tlyric : lrc;
+        const QString secondary = lrc.isEmpty() ? QString{} : tlyric;
+        emit lyricsResolved(trackId, primary, secondary, romalrc, label,
+                            primary.isEmpty() ? tr("Lyrics unavailable from NetEase") : QString{});
     });
+}
+
+void OnlineMusicProvider::matchLyrics(qint64 trackId, const QString &query,
+                                      const QString &expectedTitle, const QString &expectedArtist,
+                                      qint64 durationMs, bool artistIsUploader) {
+    const quint64 generation = ++m_lyricGeneration;
+    const QString cleaned = query.trimmed().left(120);
+    if (cleaned.isEmpty()) {
+        emit lyricsResolved(trackId, {}, {}, {}, {}, tr("No matching lyrics found"));
+        return;
+    }
+    request("search", {{"keywords", cleaned}, {"type", 1}, {"limit", 8}, {"offset", 0}},
+        [this, trackId, generation, expectedTitle, expectedArtist, durationMs, artistIsUploader, cleaned]
+        (const QJsonObject &response) {
+            if (generation != m_lyricGeneration) return;
+            if (!response.value("ok").toBool()) {
+                emit lyricsResolved(trackId, {}, {}, {}, {}, tr("No matching lyrics found"));
+                return;
+            }
+            const auto songs = response.value("body").toObject().value("result").toObject().value("songs").toArray();
+            QString bestId, bestTitle, bestArtist;
+            int bestScore = -9999;
+            const QString targetTitle = expectedTitle.isEmpty() ? cleaned : expectedTitle;
+            for (const auto &value : songs) {
+                const auto song = value.toObject();
+                const QString id = QString::number(song.value("id").toVariant().toLongLong());
+                if (id.isEmpty() || id == QLatin1String("0")) continue;
+                const QString title = song.value("name").toString();
+                const QString artist = joinedArtists(song.value(song.contains("ar") ? "ar" : "artists").toArray());
+                const qint64 candMs = song.value(song.contains("dt") ? "dt" : "duration").toVariant().toLongLong();
+                const int score = scoreLyricCandidate(title, artist, candMs, targetTitle, expectedArtist, durationMs, artistIsUploader);
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestId = id;
+                    bestTitle = title;
+                    bestArtist = artist;
+                }
+            }
+            const int minScore = artistIsUploader ? 25 : 30;
+            if (bestId.isEmpty() || bestScore < minScore) {
+                emit lyricsResolved(trackId, {}, {}, {}, {}, tr("No matching lyrics found"));
+                return;
+            }
+            const QString label = bestArtist.isEmpty()
+                ? tr("Matched · %1").arg(bestTitle)
+                : tr("Matched · %1 — %2").arg(bestTitle, bestArtist);
+            request("lyric", {{"id", bestId}}, [this, trackId, generation, label](const QJsonObject &lyricResp) {
+                if (generation != m_lyricGeneration) return;
+                if (!lyricResp.value("ok").toBool()) {
+                    emit lyricsResolved(trackId, {}, {}, {}, {}, failureText(lyricResp));
+                    return;
+                }
+                const auto body = lyricResp.value("body").toObject();
+                const QString lrc = body.value("lrc").toObject().value("lyric").toString();
+                QString tlyric = body.value("tlyric").toObject().value("lyric").toString();
+                if (tlyric.isEmpty()) tlyric = body.value("ytlrc").toObject().value("lyric").toString();
+                QString romalrc = body.value("romalrc").toObject().value("lyric").toString();
+                if (romalrc.isEmpty()) romalrc = body.value("yromalrc").toObject().value("lyric").toString();
+                const QString primary = lrc.isEmpty() ? tlyric : lrc;
+                const QString secondary = lrc.isEmpty() ? QString{} : tlyric;
+                emit lyricsResolved(trackId, primary, secondary, romalrc, label,
+                                    primary.isEmpty() ? tr("No matching lyrics found") : QString{});
+            });
+        });
+}
+
+void OnlineMusicProvider::searchLyricCandidates(const QString &query) {
+    const quint64 generation = ++m_lyricSearchGeneration;
+    const QString cleaned = query.trimmed().left(120);
+    if (cleaned.isEmpty()) {
+        emit lyricCandidatesReady({}, {});
+        return;
+    }
+    request("search", {{"keywords", cleaned}, {"type", 1}, {"limit", 12}, {"offset", 0}},
+        [this, generation](const QJsonObject &response) {
+            if (generation != m_lyricSearchGeneration) return;
+            if (!response.value("ok").toBool()) {
+                emit lyricCandidatesReady({}, failureText(response));
+                return;
+            }
+            const auto songs = response.value("body").toObject().value("result").toObject().value("songs").toArray();
+            QVariantList candidates;
+            candidates.reserve(songs.size());
+            for (const auto &value : songs) {
+                const auto song = value.toObject();
+                const auto album = song.value(song.contains("al") ? "al" : "album").toObject();
+                const QString id = QString::number(song.value("id").toVariant().toLongLong());
+                if (id.isEmpty() || id == QLatin1String("0")) continue;
+                candidates.append(QVariantMap{
+                    {QStringLiteral("id"), id},
+                    {QStringLiteral("title"), song.value("name").toString()},
+                    {QStringLiteral("artist"), joinedArtists(song.value(song.contains("ar") ? "ar" : "artists").toArray())},
+                    {QStringLiteral("album"), album.value("name").toString()},
+                    {QStringLiteral("durationMs"), song.value(song.contains("dt") ? "dt" : "duration").toVariant().toLongLong()},
+                });
+            }
+            emit lyricCandidatesReady(candidates, {});
+        });
 }
 void OnlineMusicProvider::loadDetail(const QString &songId) {
     request("detail", {{"ids", songId}}, [this](const QJsonObject &response) {

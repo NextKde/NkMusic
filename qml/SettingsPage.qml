@@ -31,17 +31,9 @@ ApplicationWindow {
         { id: "about", icon: "info_circle", iconFilled: "info_circle_fill", label: Language.text("About", "关于") }
     ]
 
-    readonly property int activePaneHeight: {
-        switch (activeTab) {
-        case 0: return appearancePane.implicitHeight
-        case 1: return playbackPane.implicitHeight
-        case 2: return lyricsPane.implicitHeight
-        case 3: return storagePane.implicitHeight
-        case 4: return aboutPane.implicitHeight
-        default: return appearancePane.implicitHeight
-        }
-    }
-    readonly property int targetHeight: Math.max(300, Math.min(560, Math.ceil(macToolbar.implicitHeight + activePaneHeight)))
+    readonly property int defaultHeight: Math.max(420, Math.min(560, (Screen.height > 0 ? Screen.height : 900) - 80))
+
+    onActiveTabChanged: if (contentScroll.contentItem) contentScroll.contentItem.contentY = 0
 
     function open() {
         music.refreshAudioCache()
@@ -49,9 +41,9 @@ ApplicationWindow {
             const screenX = Screen.virtualX !== undefined ? Screen.virtualX : 0
             const screenY = Screen.virtualY !== undefined ? Screen.virtualY : 0
             const maxX = screenX + Math.max(0, Screen.width - width)
-            const maxY = screenY + Math.max(0, Screen.height - targetHeight)
+            const maxY = screenY + Math.max(0, Screen.height - height)
             const centeredX = Math.round(parentWindow.x + (parentWindow.width - width) / 2)
-            const centeredY = Math.round(parentWindow.y + (parentWindow.height - targetHeight) / 2)
+            const centeredY = Math.round(parentWindow.y + (parentWindow.height - height) / 2)
             x = Math.max(screenX, Math.min(maxX, centeredX))
             y = Math.max(screenY, Math.min(maxY, centeredY))
         }
@@ -72,17 +64,16 @@ ApplicationWindow {
     font.family: "Inter"
     font.pixelSize: 13
     width: 560
-    height: targetHeight
+    height: defaultHeight
     minimumWidth: 500
-    minimumHeight: 320
+    minimumHeight: 420
     color: canvasBg
 
-    Behavior on height {
-        enabled: settingsWindow.visible && !AppTheme.reduceMotion
-        NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
-    }
-
     onClosing: close => {
+        if (parentWindow && parentWindow.quitting) {
+            close.accepted = true
+            return
+        }
         close.accepted = false
         visible = false
     }
@@ -550,6 +541,32 @@ ApplicationWindow {
                                     MusicSettingsSwitch {
                                         checked: settingsWindow.preferences.smoothLyrics
                                         onToggled: checked => settingsWindow.preferences.smoothLyrics = checked
+                                    }
+                                }
+                            }
+
+                            MacSettingsGroup {
+                                title: Language.text("Translation & Matching", "双语与匹配")
+                                MacSettingsItem {
+                                    title: Language.text("Show lyric translation", "显示歌词翻译")
+                                    MusicSettingsSwitch {
+                                        checked: settingsWindow.preferences.showLyricTranslation
+                                        onToggled: checked => settingsWindow.preferences.showLyricTranslation = checked
+                                    }
+                                }
+                                MacSettingsItem {
+                                    title: Language.text("Show pronunciation / romaji", "显示音译 / 罗马音")
+                                    MusicSettingsSwitch {
+                                        checked: settingsWindow.preferences.showLyricRomanization
+                                        onToggled: checked => settingsWindow.preferences.showLyricRomanization = checked
+                                    }
+                                }
+                                MacSettingsItem {
+                                    title: Language.text("Auto-match lyrics for Bilibili & local tracks", "自动为 Bilibili 与本地歌曲匹配歌词")
+                                    description: Language.text("Cleans upload tags and searches NetEase when no local or embedded lyrics exist.", "当无本地或内嵌歌词时，清理标题噪音并自动从网易云匹配歌词。")
+                                    MusicSettingsSwitch {
+                                        checked: settingsWindow.music.autoMatchLyrics
+                                        onToggled: checked => settingsWindow.music.autoMatchLyrics = checked
                                     }
                                 }
                             }

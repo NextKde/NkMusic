@@ -1,14 +1,13 @@
 #pragma once
 #include "MusicTypes.h"
+#include "netease/NeteaseClient.h"
 #include <QObject>
-#include <QProcess>
 #include <QJsonObject>
 #include <QHash>
-#include <QTimer>
 #include <QUrl>
 #include <functional>
 
-// Native adapter to the attributed SPlayer Next NetEase helper. The QML layer
+// Native adapter over KMusic's clean-room C++ NetEase client. The QML layer
 // sees metadata and states; credentials and transient URLs stay in adapters.
 class OnlineMusicProvider final : public QObject {
     Q_OBJECT
@@ -34,7 +33,10 @@ public:
     void cancelResolve();
     int ignoredResolveReplies() const { return m_ignoredResolveReplies; }
     int ignoredResolveSuccesses() const { return m_ignoredResolveSuccesses; }
-    void loadLyrics(qint64 trackId, const QString &songId);
+    void loadLyrics(qint64 trackId, const QString &songId, const QString &sourceLabel = {});
+    void matchLyrics(qint64 trackId, const QString &query, const QString &expectedTitle,
+                     const QString &expectedArtist, qint64 durationMs, bool artistIsUploader);
+    void searchLyricCandidates(const QString &query);
     void loadDetail(const QString &songId);
     void loadNewAlbums();
     void loadDiscoverySection(const QString &section);
@@ -53,7 +55,9 @@ signals:
     void errorMessageChanged();
     void resolved(qint64 trackId, const QUrl &url, bool trial, const QString &level);
     void resolveFailed(qint64 trackId, const QString &message);
-    void lyricsResolved(qint64 trackId, const QString &text, const QString &error);
+    void lyricsResolved(qint64 trackId, const QString &lrc, const QString &tlyric,
+                        const QString &romalrc, const QString &sourceLabel, const QString &error);
+    void lyricCandidatesReady(const QVariantList &candidates, const QString &error);
     void detailReady(const QVariantMap &detail);
     void discoverySectionReady(const QString &section, const QVariantList &items,
         const QList<TrackRecord> &tracks, const QString &error);
@@ -63,21 +67,15 @@ signals:
     void albumTracksReady(const QString &albumId, const QList<TrackRecord> &tracks, const QString &error, const QVariantMap &album);
 private:
     void request(const QString &action, const QJsonObject &params, Callback callback);
-    void readOutput();
-    void failPending(const QString &message);
     void setSearching(bool searching);
     void setError(const QString &message);
-    QProcess m_process;
-    QTimer m_idleTimer;
-    bool m_idleStopping = false;
-    QByteArray m_buffer;
-    QHash<qint64, Callback> m_pending;
+    MusicProviders::Netease::NeteaseClient m_client;
     QString m_errorMessage;
-    QString m_sessionCookie; // private memory only, used to rehydrate a restarted helper
-    qint64 m_sequence = 0;
+    QString m_sessionCookie; // private memory only
     quint64 m_generation = 0;
     quint64 m_resolveGeneration = 0;
     quint64 m_lyricGeneration = 0;
+    quint64 m_lyricSearchGeneration = 0;
     quint64 m_discoveryGeneration = 0;
     quint64 m_discoveryFeedEpoch = 0;
     quint64 m_sessionEpoch = 0;

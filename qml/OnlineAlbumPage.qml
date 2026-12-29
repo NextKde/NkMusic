@@ -80,7 +80,7 @@ Item {
         }
     // The fixed toolbar is the only page overlay glass; its source is the real
     // scrolling list/header sibling, never a second catalogue or the toolbar.
-    LiquidBackdrop { id: toolbarBackdrop; sourceItem: albumScrollScene; registerAsDefault: false; active: page.visible; resolutionScale: 0.5; maximumTextureSize: 1024; blur: .15 }
+    LiquidBackdrop { id: toolbarBackdrop; sourceItem: albumScrollScene; registerAsDefault: false; active: page.visible && !AppTheme.reduceTransparency && GraphicsInfo.api !== GraphicsInfo.Software; resolutionScale: 0.5; maximumTextureSize: 1024; blur: available ? .15 : 0 }
     Item {
         width: parent.width; height: 48
         LiquidSurface { anchors.fill: parent; radius: 0; backdrop: toolbarBackdrop; tintColor: AppTheme.dark ? "#1c1c1e" : "#ffffff"; tintStrength: .84; readability: 0; blurStrength: 0; refractionStrength: 2; reflectionStrength: .2 }

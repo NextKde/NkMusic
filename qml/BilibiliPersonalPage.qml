@@ -63,7 +63,7 @@ Item {
             GridLayout {
                 Layout.fillWidth: true; visible: !page.library.showingHistory && !page.folderOpen
                 columns: Math.max(2, Math.floor(width / 170)); columnSpacing: 16; rowSpacing: 16
-                Repeater { model: page.library.folders; delegate: AlbumTile {
+                Repeater { model: (page.visible && !page.library.showingHistory && !page.folderOpen) ? page.library.folders : []; delegate: AlbumTile {
                     required property var modelData; required property int index
                     Layout.fillWidth: true; Layout.preferredWidth: 1
                     title: modelData.title || ""; artwork: modelData.artwork || ""; subtitle: Language.text("Favorites folder", "收藏夹")
@@ -72,7 +72,7 @@ Item {
             }
             ColumnLayout {
                 Layout.fillWidth: true; visible: page.library.showingHistory || page.folderOpen
-                Repeater { model: page.rows; delegate: Item {
+                Repeater { model: (page.visible && (page.library.showingHistory || page.folderOpen)) ? page.rows : []; delegate: Item {
                     id: row
                     required property var modelData; required property int index
                     Layout.fillWidth: true; implicitHeight: 58

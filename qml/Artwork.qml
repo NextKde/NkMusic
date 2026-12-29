@@ -10,7 +10,21 @@ Item {
     property string title: ""
     property int radius: AppTheme.smallRadius
     readonly property bool useShader: GraphicsInfo.api !== GraphicsInfo.Software
-    readonly property int maxDecodeSize: Math.min(512, Math.max(64, Math.ceil(Math.max(root.width, root.height) * Math.max(1, Screen.devicePixelRatio || 1))))
+    readonly property int _rawDecodeSize: Math.ceil(Math.max(root.width, root.height) * Math.max(1, Screen.devicePixelRatio || 1))
+    readonly property int maxDecodeSize: _rawDecodeSize <= 128 ? 128 : _rawDecodeSize <= 256 ? 256 : 512
+    property bool fallbackRaw: false
+    onSourceChanged: fallbackRaw = false
+    readonly property url resolvedSource: {
+        const raw = root.source ? root.source.toString() : ""
+        if (!raw.length || root.fallbackRaw)
+            return root.source
+        const px = root.maxDecodeSize
+        if (/^https?:\/\/p[0-9]+\.music\.126\.net\/[^?]+\.(?:jpg|jpeg|png|webp)$/i.test(raw))
+            return raw + "?param=" + px + "y" + px
+        if (/^https?:\/\/[^/]*\.hdslb\.com\/[^?@]+\.(?:jpg|jpeg|png|webp)$/i.test(raw))
+            return raw + "@" + px + "w.jpg"
+        return root.source
+    }
 
     Rectangle {
         anchors.fill: parent
@@ -26,13 +40,17 @@ Item {
             width: root.useShader ? 1 : parent.width
             height: root.useShader ? 1 : parent.height
             opacity: root.useShader ? 0.001 : 1
-            source: root.source
+            source: root.resolvedSource
             sourceSize.width: root.maxDecodeSize
             sourceSize.height: root.maxDecodeSize
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
             cache: true
             visible: root.source.toString().length > 0 && (root.useShader || status === Image.Ready)
+            onStatusChanged: {
+                if (status === Image.Error && !root.fallbackRaw && root.resolvedSource !== root.source)
+                    root.fallbackRaw = true
+            }
         }
 
         ShaderEffect {

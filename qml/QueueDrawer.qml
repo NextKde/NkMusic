@@ -122,7 +122,7 @@ Item {
                 Layout.fillWidth: true; Layout.fillHeight: true
                 Layout.topMargin: 6; Layout.bottomMargin: 8
                 clip: true
-                model: drawer.music.queueModel
+                model: drawer.visible ? drawer.music.queueModel : null
                 ScrollBar.vertical: ScrollBar {}
                 delegate: Item {
                     id: qRow

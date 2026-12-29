@@ -160,6 +160,10 @@ ApplicationWindow {
     maximumHeight: targetHeight
 
     onClosing: close => {
+        if (mainWindow && mainWindow.quitting) {
+            close.accepted = true
+            return
+        }
         close.accepted = false
         miniWindow.visible = false
         miniWindow.restoreMainRequested()
@@ -296,29 +300,48 @@ ApplicationWindow {
                             }
                         }
 
-                        // Subtle live lyric pill at bottom of artwork.
+                        // Subtle live lyric pill at bottom of artwork (supports bilingual line).
                         Rectangle {
+                            id: lyricPill
+                            readonly property bool hasTrans: miniWindow.preferences
+                                && miniWindow.preferences.showLyricTranslation
+                                && miniWindow.music.currentLyricTranslation.length > 0
                             visible: miniWindow.music.currentLyric.length > 0
                             anchors.horizontalCenter: parent.horizontalCenter
                             anchors.bottom: parent.bottom
                             anchors.bottomMargin: 10
-                            width: Math.min(parent.width - 24, lyricBadgeLabel.implicitWidth + 20)
-                            height: 24
+                            width: Math.min(parent.width - 24, lyricPillCol.implicitWidth + 22)
+                            height: hasTrans ? 38 : 24
                             radius: 12
-                            color: Qt.rgba(0, 0, 0, 0.56)
+                            color: Qt.rgba(0, 0, 0, 0.58)
                             border.width: 1
                             border.color: Qt.rgba(1, 1, 1, 0.14)
-                            Label {
-                                id: lyricBadgeLabel
+                            ColumnLayout {
+                                id: lyricPillCol
                                 anchors.centerIn: parent
-                                width: Math.min(artworkStage.width - 44, implicitWidth)
-                                text: miniWindow.music.currentLyric
-                                textFormat: Text.PlainText
-                                elide: Text.ElideRight
-                                horizontalAlignment: Text.AlignHCenter
-                                color: "#ffffff"
-                                font.pixelSize: 11
-                                font.weight: Font.Medium
+                                spacing: 1
+                                Label {
+                                    Layout.maximumWidth: artworkStage.width - 46
+                                    Layout.alignment: Qt.AlignHCenter
+                                    text: miniWindow.music.currentLyric
+                                    textFormat: Text.PlainText
+                                    elide: Text.ElideRight
+                                    horizontalAlignment: Text.AlignHCenter
+                                    color: "#ffffff"
+                                    font.pixelSize: 11
+                                    font.weight: Font.Medium
+                                }
+                                Label {
+                                    visible: lyricPill.hasTrans
+                                    Layout.maximumWidth: artworkStage.width - 46
+                                    Layout.alignment: Qt.AlignHCenter
+                                    text: miniWindow.music.currentLyricTranslation
+                                    textFormat: Text.PlainText
+                                    elide: Text.ElideRight
+                                    horizontalAlignment: Text.AlignHCenter
+                                    color: Qt.rgba(1, 1, 1, 0.78)
+                                    font.pixelSize: 10
+                                }
                             }
                         }
                     }

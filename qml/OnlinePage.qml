@@ -42,7 +42,7 @@ Item {
     }
     }
     // Independent sibling source: no header controls, no recursive sampling.
-    LiquidBackdrop { id: headerBackdrop; sourceItem: searchScrollScene; registerAsDefault: false; active: page.visible; resolutionScale: 0.5; maximumTextureSize: 1024; blur: .18 }
+    LiquidBackdrop { id: headerBackdrop; sourceItem: searchScrollScene; registerAsDefault: false; active: page.visible && !AppTheme.reduceTransparency && GraphicsInfo.api !== GraphicsInfo.Software; resolutionScale: 0.5; maximumTextureSize: 1024; blur: available ? .18 : 0 }
     Item {
         id: fixedHeader
         width: parent.width; height: 140

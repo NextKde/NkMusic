@@ -531,7 +531,7 @@ SystemTrayService::SystemTrayService(MusicController *controller, QObject *paren
         QDBusServiceWatcher::WatchForRegistration | QDBusServiceWatcher::WatchForUnregistration,
         this);
     connect(m_watcher, &QDBusServiceWatcher::serviceRegistered, this, [this] {
-        if (m_enabled)
+        if (m_enabled && !m_quitting)
             registerWithWatcher();
     });
     connect(m_watcher, &QDBusServiceWatcher::serviceUnregistered, this, [this] {
@@ -541,6 +541,8 @@ SystemTrayService::SystemTrayService(MusicController *controller, QObject *paren
     connect(m_controller, &MusicController::currentTrackChanged, this, &SystemTrayService::notifyTrackState);
     connect(m_controller, &MusicController::playbackStateChanged, this, &SystemTrayService::notifyTrackState);
     connect(m_controller, &MusicController::queueChanged, this, &SystemTrayService::bumpMenuLayout);
+    if (auto *app = QCoreApplication::instance())
+        connect(app, &QCoreApplication::aboutToQuit, this, &SystemTrayService::prepareQuit);
 
     if (m_enabled)
         registerObjects();
@@ -548,6 +550,7 @@ SystemTrayService::SystemTrayService(MusicController *controller, QObject *paren
 
 SystemTrayService::~SystemTrayService()
 {
+    m_quitting = true;
     unregisterObjects();
 }
 
@@ -585,7 +588,7 @@ SniIconPixmapList SystemTrayService::buildSniPixmaps()
 
 void SystemTrayService::setEnabled(bool enabled)
 {
-    if (m_enabled == enabled)
+    if (m_quitting || m_enabled == enabled)
         return;
     m_enabled = enabled;
     if (m_enabled)
@@ -593,6 +596,12 @@ void SystemTrayService::setEnabled(bool enabled)
     else
         unregisterObjects();
     emit enabledChanged();
+}
+
+void SystemTrayService::prepareQuit()
+{
+    m_quitting = true;
+    unregisterObjects();
 }
 
 void SystemTrayService::setMainWindowVisible(bool visible)
@@ -671,7 +680,7 @@ void SystemTrayService::unregisterObjects()
 
 void SystemTrayService::registerWithWatcher()
 {
-    if (!m_enabled || !m_objectsRegistered)
+    if (!m_enabled || m_quitting || !m_objectsRegistered)
         return;
     QDBusConnection bus = QDBusConnection::sessionBus();
     if (!bus.isConnected())
@@ -690,7 +699,7 @@ void SystemTrayService::registerWithWatcher()
     const QDBusPendingCall call = watcher.asyncCall(QStringLiteral("RegisterStatusNotifierItem"), registrationTarget);
     auto *callWatcher = new QDBusPendingCallWatcher(call, this);
     connect(callWatcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *finished) {
-        const bool ok = !finished->isError() && m_enabled && m_objectsRegistered;
+        const bool ok = !finished->isError() && m_enabled && !m_quitting && m_objectsRegistered;
         setRegistered(ok);
         finished->deleteLater();
     });
@@ -698,6 +707,8 @@ void SystemTrayService::registerWithWatcher()
 
 void SystemTrayService::notifyTrackState()
 {
+    if (m_quitting)
+        return;
     bumpMenuLayout();
     if (m_objectsRegistered) {
         auto *adaptor = static_cast<StatusNotifierItemAdaptor *>(m_sniAdaptor);
@@ -707,6 +718,8 @@ void SystemTrayService::notifyTrackState()
 
 void SystemTrayService::bumpMenuLayout()
 {
+    if (m_quitting)
+        return;
     ++m_menuRevision;
     if (m_objectsRegistered) {
         auto *adaptor = static_cast<DBusMenuAdaptor *>(m_menuAdaptor);
@@ -843,7 +856,10 @@ void SystemTrayService::handleMenuEvent(qint32 id, const QString &eventId)
         emit openSettingsRequested();
         break;
     case 11:
-        emit quitRequested();
+        if (!m_quitting) {
+            m_quitting = true;
+            QMetaObject::invokeMethod(this, &SystemTrayService::quitRequested, Qt::QueuedConnection);
+        }
         break;
     default:
         break;

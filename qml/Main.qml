@@ -14,7 +14,7 @@ ApplicationWindow {
     required property var music
     width: 1100; height: 680; minimumWidth: 1024; minimumHeight: 640
     visible: true; title: "KMusic"
-    color: sidebarPanel.nativeBlurActive ? "transparent" : shellColor
+    color: sidebarPanel.translucentWindow ? "transparent" : shellColor
     flags: Qt.Window | Qt.FramelessWindowHint
     property string navigationArea: "discover"
     property string onlineProvider: "netease"
@@ -165,6 +165,8 @@ ApplicationWindow {
         property bool centerLyrics: false
         property bool lyricBlur: true
         property bool smoothLyrics: true
+        property bool showLyricTranslation: true
+        property bool showLyricRomanization: false
         property bool systemTrayEnabled: true
         property bool closeToTray: true
         property bool miniPlayerAlwaysOnTop: true
@@ -199,14 +201,18 @@ ApplicationWindow {
         else window.openMiniPlayer()
     }
     function quitApplication() {
+        if (window.quitting) return
         window.quitting = true
         if (userPreferences.rememberWindowSize && visibility === Window.Windowed) {
             userPreferences.savedWidth = width; userPreferences.savedHeight = height
         }
         userPreferences.sync()
+        systemTray.prepareQuit()
         if (settingsLoader.item) settingsLoader.item.visible = false
+        settingsLoader.active = false
         if (miniPlayerLoader.item) miniPlayerLoader.item.visible = false
-        Qt.quit()
+        miniPlayerLoader.active = false
+        Qt.callLater(Qt.quit)
     }
     Binding { target: systemTray; property: "enabled"; value: userPreferences.systemTrayEnabled }
     Binding { target: systemTray; property: "mainWindowVisible"; value: window.visible }
@@ -238,21 +244,23 @@ ApplicationWindow {
     Connections {
         target: AppTheme
         function onAppearanceModeChanged() { userPreferences.appearance = AppTheme.appearanceMode }
-        function onReduceMotionChanged() { userPreferences.reducedMotion = AppTheme.reduceMotion }
+        function onReduceMotionChanged() { userPreferences.reduceMotion = AppTheme.reduceMotion }
     }
     onClosing: close => {
+        if (window.quitting) {
+            close.accepted = true
+            return
+        }
         if (userPreferences.rememberWindowSize && visibility === Window.Windowed) {
             userPreferences.savedWidth = width; userPreferences.savedHeight = height
         }
         userPreferences.sync()
-        if (!window.quitting && (window.effectiveCloseToTray || window.miniPlayerOpen)) {
+        if (window.effectiveCloseToTray || window.miniPlayerOpen) {
             close.accepted = false
             window.hideMainWindow()
         } else {
-            window.quitting = true
-            if (settingsLoader.item) settingsLoader.item.visible = false
-            if (miniPlayerLoader.item) miniPlayerLoader.item.visible = false
-            Qt.quit()
+            close.accepted = true
+            window.quitApplication()
         }
     }
     Shortcut { sequence: "Ctrl+O"; onActivated: { window.selectSource("local"); folderDialog.open() } }
@@ -275,7 +283,7 @@ ApplicationWindow {
     Shortcut { sequence: "Space"; enabled: !window.focusConsumesSpace(window.activeFocusItem); onActivated: music.togglePlayPause() }
     Shortcut {
         sequence: "Escape"
-        enabled: queueDrawer.open && window.destination !== "now" && !trackContextMenu.visible && !addDialog.visible && !playlistDialog.visible && !accountDialog.visible && !sourceConnectionDialog.visible && !bilibiliPartsDialog.visible
+        enabled: queueDrawer.open && window.destination !== "now" && !trackContextMenu.visible && !addDialog.visible && !playlistDialog.visible && !accountDialog.visible && !sourceConnectionDialog.visible && !bilibiliPartsDialog.visible && !lyricMatchDialog.visible
         onActivated: queueDrawer.open = false
     }
     function showToast(message) {
@@ -288,6 +296,7 @@ ApplicationWindow {
     Connections {
         target: music
         function onRaiseRequested() { window.showNormal(); window.raise(); window.requestActivate() }
+        function onQuitRequested() { window.quitApplication() }
         function onPreparedPlaylistTrackSaved() { addDialog.close() }
         function onDiscoveryCollectionOpened() { window.collectionReturnDestination = "new"; window.destination = "onlineAlbum" }
         function onPersonalCollectionOpened() { window.collectionReturnDestination = "personalHome"; window.destination = "onlineAlbum" }
@@ -429,7 +438,7 @@ ApplicationWindow {
                         width: groupScroll.availableWidth - 64; x: 32; spacing: 18
                         Label { visible: !floatingHeader.visible; text: window.contentDestination === "artists" ? Language.text("Artists", "艺术家") : Language.text("Albums", "专辑"); color: AppTheme.text; font.pixelSize: 26; font.weight: Font.Bold; Layout.topMargin: 24 }
                         Repeater {
-                            model: window.contentDestination === "artists" ? music.artists : music.albums
+                            model: groupScroll.visible ? (window.contentDestination === "artists" ? music.artists : music.albums) : []
                             delegate: MusicNavigationButton {
                                 required property var modelData
                                 Layout.fillWidth: true; text: modelData.name + " · " + modelData.count + Language.text(" songs", " 首歌曲")
@@ -648,6 +657,7 @@ ApplicationWindow {
                         Image {
                             id: avatarImage
                             anchors.fill: parent; source: headerAvatar.signedIn ? headerAvatar.account.avatarUrl : ""
+                            sourceSize: Qt.size(48, 48)
                             visible: headerAvatar.signedIn && source.toString().length > 0
                             fillMode: Image.PreserveAspectCrop; asynchronous: true
                             layer.enabled: true
@@ -680,13 +690,13 @@ ApplicationWindow {
         }
         // The compositor sees through this strip only. The full-resolution
         // content crop above stays opaque, including the toolbar.
-        LiquidSidebarSurface {
+        MusicSidebarSurface {
             id: sidebarPanel
             width: 236; height: parent.height
             readonly property bool canShowGlass: visible && discover.sidebarContentVisible
             surfaceColor: window.shellColor
             backdrop: canShowGlass ? sidebarBackdrop : null
-            nativeBlur: KosSidebarBlur { enabled: !nowPlaying.visible }
+            nativeBlur: SidebarBlurAdapter { enabled: !nowPlaying.visible }
         }
         // Keep the shared button's plain interaction states and use opaque text
         // for both checked and unchecked sidebar rows.
@@ -742,7 +752,7 @@ ApplicationWindow {
         }
 
         }
-        LiquidBackdrop { id: playerBackdrop; sourceItem: pageScene; registerAsDefault: false; active: pageScene.visible; resolutionScale: 0.5; blur: .19; maximumTextureSize: 1280 }
+        LiquidBackdrop { id: playerBackdrop; sourceItem: pageScene; registerAsDefault: false; active: window.visible && window.visibility !== Window.Minimized && pageScene.visible && !AppTheme.reduceTransparency && GraphicsInfo.api !== GraphicsInfo.Software; resolutionScale: 0.5; blur: available ? .19 : 0; maximumTextureSize: 1024 }
         PlayerBar { id: player; z: 12; visible: window.nowPlayingProgress < 1; opacity: 1 - window.nowPlayingProgress; enabled: window.destination !== "now"; anchors.bottom: parent.bottom; anchors.bottomMargin: 16
             width: Math.min(820, parent.width - 236 - 32); x: 236 + (parent.width - 236 - width) / 2
             backdrop: playerBackdrop; music: window.music; popupScene: window.musicPopupScene; queueDrawerOpen: queueDrawer.open; miniPlayerOpen: window.miniPlayerOpen
@@ -784,6 +794,8 @@ ApplicationWindow {
             centerLyrics: userPreferences.centerLyrics
             lyricBlur: userPreferences.lyricBlur
             smoothLyrics: userPreferences.smoothLyrics
+            showTranslation: userPreferences.showLyricTranslation
+            showRomanization: userPreferences.showLyricRomanization
             popupScene: window.musicPopupScene
             id: nowPlaying; anchors.fill: parent
             z: 20
@@ -797,6 +809,9 @@ ApplicationWindow {
             onCloseRequested: window.closeNowPlaying()
             onSaveToPlaylistRequested: window.openPlaylistPicker("current", 0)
             onMiniPlayerRequested: window.openMiniPlayer()
+            onToggleTranslationRequested: userPreferences.showLyricTranslation = !userPreferences.showLyricTranslation
+            onToggleRomanizationRequested: userPreferences.showLyricRomanization = !userPreferences.showLyricRomanization
+            onMatchLyricsRequested: lyricMatchDialog.open()
         }
         WindowChrome { z: nowPlaying.visible ? 30 : 0; width: parent.width; targetWindow: window }
 
@@ -814,14 +829,18 @@ ApplicationWindow {
         onSaveToPlaylistRequested: (source, row) => window.openPlaylistPicker(source, row)
         onSignInRequested: { bilibiliPartsDialog.close(); window.openAccount() }
     }
+    LyricMatchDialog {
+        id: lyricMatchDialog
+        music: window.music
+    }
     LiquidBackdrop {
         id: popupBackdrop
         sourceItem: appCanvas
         registerAsDefault: false
-        active: window.active && GraphicsInfo.api !== GraphicsInfo.Software
-        resolutionScale: 0.25
-        maximumTextureSize: 512
-        blur: 0.85
+        active: window.active && window.visible && window.visibility !== Window.Minimized && !AppTheme.reduceTransparency && GraphicsInfo.api !== GraphicsInfo.Software
+        resolutionScale: 0.2
+        maximumTextureSize: 384
+        blur: available ? 0.85 : 0
     }
     SourceConnectionDialog {
         id: sourceConnectionDialog

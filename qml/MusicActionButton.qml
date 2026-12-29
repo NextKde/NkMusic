@@ -2,19 +2,87 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Kos.Ui
-LiquidActionButton {
+
+Button {
     id: control
     property string hint: iconOnly ? Accessible.name : ""
-    KosToolTip { target: control; text: control.hint }
-    materialForm: true
-    shadowEnabled: false
-    shadowOpacity: .06
-    iconColor: destructive ? AppTheme.destructive : MusicColors.icon
-    // Solid actions must remain visible against the white content canvas.
-    surfaceColor: materialForm ? (AppTheme.dark ? "#323236" : "#e9e9ec") : MusicColors.controlSurface
-    accentColor: materialForm ? MusicColors.selectedSurface : MusicColors.selectedTint
-    keyboardFocusOnly: true
+    property bool materialForm: true
+    property LiquidBackdrop backdrop: null
+    property bool darkAppearance: AppTheme.dark
+    property bool reduceMotion: AppTheme.reduceMotion
+    property bool secondary: false
+    property bool destructive: false
+    property bool shadowEnabled: false
+    property int shadowLevel: LiquidStyle.shadowLevel
+    property real shadowOpacity: .06
+    property bool iconOnly: false
+    property bool hasMenu: false
+    property bool toolbarAction: false
+    property string iconName: ""
+    property bool iconFilled: false
+    property real iconSize: toolbarAction ? LiquidStyle.toolbarIconSize : 16
+    property real cornerRadius: AppTheme.compactDesign && height < 28 ? 6 : height / 2
+    property color textColor: !enabled ? AppTheme.disabledText
+        : destructive ? AppTheme.destructive
+        : (highlighted || checked) ? "#FFFFFF"
+        : (darkAppearance ? AppTheme.text : "#000000")
+    property color iconColor: destructive ? AppTheme.destructive : MusicColors.icon
+    property color surfaceColor: AppTheme.dark ? "#323236" : "#e9e9ec"
+    property color accentColor: MusicColors.selectedSurface
+    property color focusRingColor: AppTheme.focusRing
+    property bool keyboardFocusOnly: true
+    readonly property bool sampling: false
+    readonly property real opticalExpansion: 1
+    readonly property real opticalRefraction: 0
+    readonly property real opticalMagnification: 1
+    readonly property real opticalReflection: 0
+
+    hoverEnabled: true
+    font.weight: Font.Medium
+    font.pixelSize: AppTheme.compactControlFontSize
+    implicitHeight: toolbarAction ? LiquidStyle.toolbarButtonHeight : 28
+    topPadding: 4
+    bottomPadding: 4
+    leftPadding: iconOnly ? 0 : 12
+    rightPadding: iconOnly ? 0 : 12
+    implicitWidth: iconOnly ? implicitHeight
+        : Math.max(toolbarAction ? 2 * LiquidStyle.toolbarButtonHeight : 76,
+                   contentItem.implicitWidth + leftPadding + rightPadding)
+    opacity: 1
+
+    Loader {
+        active: control.hint.length > 0 && (control.hovered || (control.activeFocus && control.visualFocus))
+        sourceComponent: KosToolTip {
+            target: control
+            text: control.hint
+            hovered: control.hovered
+        }
+    }
+
+    background: Rectangle {
+        radius: control.cornerRadius
+        color: control.highlighted || control.checked ? control.accentColor
+            : control.flat && !control.hovered && !control.down ? "transparent"
+            : control.surfaceColor
+        Rectangle {
+            anchors.fill: parent
+            radius: parent.radius
+            color: AppTheme.text
+            opacity: control.down ? .13 : control.hovered ? .07 : 0
+        }
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: -2
+            radius: parent.radius + 2
+            color: "transparent"
+            border.width: 2
+            border.color: control.focusRingColor
+            visible: control.visualFocus
+        }
+    }
+
     contentItem: Item {
+        opacity: control.enabled ? 1 : 0.42
         readonly property bool showBoth: !control.iconOnly && control.iconName.length > 0 && control.text.length > 0
         readonly property bool showIconOnly: control.iconName.length > 0 && !showBoth
         implicitWidth: showBoth ? comboRow.implicitWidth : showIconOnly ? control.iconSize : caption.implicitWidth

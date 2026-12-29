@@ -21,9 +21,13 @@
 #include <QKeyEvent>
 #include <QElapsedTimer>
 #include <QJsonArray>
+#include <QPixmapCache>
 #include <memory>
 #include <QtConcurrentRun>
 #include <QFutureWatcher>
+#if defined(__GLIBC__)
+#include <malloc.h>
+#endif
 namespace {
 QQuickItem *findReviewItem(QQuickItem *root, const QString &name) {
     if (!root) return nullptr;
@@ -35,6 +39,11 @@ QQuickItem *findReviewItem(QQuickItem *root, const QString &name) {
 }
 }
 int main(int argc, char *argv[]) {
+    if (!qEnvironmentVariableIsSet("QML_DISABLE_DISTANCEFIELD"))
+        qputenv("QML_DISABLE_DISTANCEFIELD", "1");
+#if defined(__GLIBC__)
+    mallopt(M_ARENA_MAX, 2);
+#endif
     QGuiApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("kmusic"));
     app.setApplicationDisplayName(QStringLiteral("KMusic"));
@@ -49,12 +58,32 @@ int main(int argc, char *argv[]) {
     app.setWindowIcon(SystemTrayService::buildAppIcon());
     QQuickStyle::setStyle(QStringLiteral("Basic"));
     QQuickWindow::setDefaultAlphaBuffer(true);
+    QPixmapCache::setCacheLimit(16 * 1024);
     MusicController music;
     SystemTrayService systemTray(&music);
     MusicNetworkAccessManagerFactory qmlNetworkFactory;
+    QQmlPropertyMap languagePreferences;
     QQmlApplicationEngine engine;
     engine.setNetworkAccessManagerFactory(&qmlNetworkFactory);
-    QQmlPropertyMap languagePreferences;
+    QTimer memoryTrimTimer;
+    memoryTrimTimer.setSingleShot(true);
+    QObject::connect(&memoryTrimTimer, &QTimer::timeout, &engine, [&engine] {
+        engine.collectGarbage();
+#if defined(__GLIBC__)
+        malloc_trim(0);
+#endif
+    });
+    const auto scheduleTrim = [&memoryTrimTimer](int delayMs) {
+        if (!memoryTrimTimer.isActive() || memoryTrimTimer.remainingTime() > delayMs)
+            memoryTrimTimer.start(delayMs);
+    };
+    QObject::connect(&music, &MusicController::currentTrackChanged, &engine, [scheduleTrim] {
+        scheduleTrim(15000);
+    });
+    QObject::connect(&systemTray, &SystemTrayService::mainWindowVisibleChanged, &engine, [&systemTray, scheduleTrim] {
+        if (!systemTray.mainWindowVisible())
+            scheduleTrim(3000);
+    });
     QSettings settings;
     QString language = settings.value("UserPreferences/language", "system").toString();
     if (!QStringList{"system", "en", "zh_CN"}.contains(language)) language = "system";

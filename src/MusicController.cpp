@@ -396,10 +396,27 @@ void MusicController::initialize()
     connect(&m_onlineProvider, &OnlineMusicProvider::detailReady, this, [this](const QVariantMap &detail) {
         m_onlineDetail = detail; emit onlineDetailChanged();
     });
-    connect(&m_onlineProvider, &OnlineMusicProvider::lyricsResolved, this, [this](qint64 id, const QString &text, const QString &error) {
-        m_lyricsService->setProviderLyrics(id, text, error);
-        if (m_lyricsEnabled && id == currentTrackId()) m_lyricsService->setPositionMs(positionMs());
-    });
+    connect(&m_onlineProvider, &OnlineMusicProvider::lyricsResolved, this,
+        [this](qint64 id, const QString &lrc, const QString &tlyric, const QString &romalrc,
+               const QString &sourceLabel, const QString &error) {
+            if (id == m_pendingCacheMatchTrackId) {
+                if (error.isEmpty()) {
+                    if (const auto t = findTrack(id))
+                        m_lyricsService->saveCachedMatch(*t, lrc, tlyric, romalrc, sourceLabel);
+                }
+                m_pendingCacheMatchTrackId = -1;
+            }
+            m_lyricsService->setProviderLyrics(id, lrc, tlyric, romalrc, sourceLabel, error);
+            if (m_lyricsEnabled && id == currentTrackId())
+                m_lyricsService->setPositionMs(positionMs());
+        });
+    connect(&m_onlineProvider, &OnlineMusicProvider::lyricCandidatesReady, this,
+        [this](const QVariantList &candidates, const QString &error) {
+            m_lyricMatchLoading = false;
+            m_lyricMatchCandidates = candidates;
+            m_lyricMatchError = error;
+            emit lyricMatchChanged();
+        });
     connect(&m_onlineProvider, &OnlineMusicProvider::resolved, this,
         [this](qint64 id, const QUrl &url, bool trial, const QString &level) {
             if (id != currentTrackId() || id != m_resolvingTrackId) return;
@@ -479,6 +496,8 @@ void MusicController::initialize()
             this, &MusicController::lyricsLoadingChanged);
     connect(m_lyricsService.get(), &LyricsService::errorMessageChanged,
             this, &MusicController::lyricsErrorChanged);
+    connect(m_lyricsService.get(), &LyricsService::offsetChanged,
+            this, &MusicController::lyricOffsetChanged);
     QString databaseError;
     if (!m_database.open(QDir(m_dataPath).filePath(QStringLiteral("library.sqlite")),
                          &databaseError)) {
@@ -489,7 +508,10 @@ void MusicController::initialize()
     m_ready = true;
     m_lyricsEnabled = m_database.setting(QStringLiteral("lyricsEnabled"), QStringLiteral("true"))
         != QLatin1String("false");
+    m_autoMatchLyrics = m_database.setting(QStringLiteral("autoMatchLyrics"), QStringLiteral("true"))
+        != QLatin1String("false");
     emit lyricsEnabledChanged();
+    emit autoMatchLyricsChanged();
     const QString storedOnlineQuality =
         m_database.setting(QStringLiteral("onlineQuality"), QStringLiteral("128k"))
             .trimmed().toLower();
@@ -625,12 +647,114 @@ QString MusicController::currentLyric() const
     return index >= 0 && index < lines.size()
         ? lines.at(index).toMap().value(QStringLiteral("text")).toString() : QString{};
 }
+QString MusicController::currentLyricTranslation() const
+{
+    const QVariantList lines = lyrics();
+    const int index = currentLyricIndex();
+    return index >= 0 && index < lines.size()
+        ? lines.at(index).toMap().value(QStringLiteral("translation")).toString() : QString{};
+}
 QString MusicController::nextLyric() const
 {
     const QVariantList lines = lyrics();
     const int index = currentLyricIndex() + 1;
     return index >= 0 && index < lines.size()
         ? lines.at(index).toMap().value(QStringLiteral("text")).toString() : QString{};
+}
+bool MusicController::hasLyricTranslation() const
+{
+    return m_lyricsEnabled && m_lyricsService && m_lyricsService->loadedTrackId() == currentTrackId()
+        && m_lyricsService->hasTranslation();
+}
+bool MusicController::hasLyricRomanization() const
+{
+    return m_lyricsEnabled && m_lyricsService && m_lyricsService->loadedTrackId() == currentTrackId()
+        && m_lyricsService->hasRomanization();
+}
+bool MusicController::lyricsSynced() const
+{
+    return m_lyricsEnabled && m_lyricsService && m_lyricsService->loadedTrackId() == currentTrackId()
+        ? m_lyricsService->synced() : true;
+}
+QString MusicController::lyricSourceLabel() const
+{
+    return m_lyricsEnabled && m_lyricsService && m_lyricsService->loadedTrackId() == currentTrackId()
+        ? m_lyricsService->sourceLabel() : QString{};
+}
+int MusicController::lyricOffsetMs() const
+{
+    return m_lyricsService ? m_lyricsService->offsetMs() : 0;
+}
+QString MusicController::lyricOffsetKey(const TrackRecord &track) const
+{
+    return QStringLiteral("lyricOffset:%1:%2").arg(
+        track.source, track.providerId.isEmpty() ? track.path : track.providerId);
+}
+void MusicController::setLyricOffsetMs(int offsetMs)
+{
+    if (!m_lyricsService) return;
+    const int clamped = qBound(-10000, offsetMs, 10000);
+    m_lyricsService->setOffsetMs(clamped);
+    if (m_ready) {
+        if (const auto track = findTrack(currentTrackId()))
+            m_database.setSetting(lyricOffsetKey(*track), QString::number(clamped));
+    }
+}
+void MusicController::adjustLyricOffset(int deltaMs)
+{
+    setLyricOffsetMs(lyricOffsetMs() + deltaMs);
+}
+void MusicController::setAutoMatchLyrics(bool enabled)
+{
+    if (enabled == m_autoMatchLyrics) return;
+    m_autoMatchLyrics = enabled;
+    if (m_ready)
+        m_database.setSetting(QStringLiteral("autoMatchLyrics"), enabled ? QStringLiteral("true") : QStringLiteral("false"));
+    emit autoMatchLyricsChanged();
+    if (enabled && m_ready && lyrics().isEmpty())
+        reloadLyrics();
+}
+void MusicController::seekToLyricLine(int index)
+{
+    if (!seekable() || !lyricsSynced()) return;
+    const QVariantList lines = lyrics();
+    if (index < 0 || index >= lines.size()) return;
+    const qint64 lineTime = lines.at(index).toMap().value(QStringLiteral("timeMs")).toLongLong();
+    if (lineTime < 0) return;
+    seek(qMax<qint64>(0, lineTime - lyricOffsetMs()));
+}
+QString MusicController::suggestedLyricQuery() const
+{
+    const auto track = findTrack(currentTrackId());
+    if (!track) return {};
+    const bool isBili = track->source.startsWith(QLatin1String("bilibili"));
+    return LyricsService::cleanSearchQuery(track->title, track->artist, isBili);
+}
+void MusicController::searchLyricMatches(const QString &query)
+{
+    m_lyricMatchLoading = true;
+    m_lyricMatchError.clear();
+    m_lyricMatchCandidates.clear();
+    emit lyricMatchChanged();
+    m_onlineProvider.searchLyricCandidates(query);
+}
+void MusicController::applyLyricMatch(const QString &songId, const QString &label)
+{
+    if (songId.trimmed().isEmpty() || !m_lyricsService) return;
+    const auto track = findTrack(currentTrackId());
+    if (!track) return;
+    if (!m_lyricsEnabled) {
+        m_lyricsEnabled = true;
+        m_database.setSetting(QStringLiteral("lyricsEnabled"), QStringLiteral("true"));
+        emit lyricsEnabledChanged();
+    }
+    const QString sourceLabel = label.trimmed().isEmpty()
+        ? tr("Matched lyrics")
+        : tr("Matched · %1").arg(label.trimmed());
+    m_pendingCacheMatchTrackId = track->id;
+    m_lyricsService->beginExternalLoad(track->id);
+    ++m_lyricRequestCount;
+    m_onlineProvider.loadLyrics(track->id, songId.trimmed(), sourceLabel);
 }
 bool MusicController::lyricsLoading() const
 {
@@ -659,12 +783,34 @@ void MusicController::setLyricsEnabled(bool enabled)
 void MusicController::reloadLyrics()
 {
     if (!m_ready || !m_lyricsService) return;
+    m_pendingCacheMatchTrackId = -1;
     const auto track = m_lyricsEnabled ? findTrack(currentTrackId()) : std::nullopt;
-    m_lyricsService->load(track.value_or(TrackRecord{}));
+    int savedOffset = 0;
+    if (track)
+        savedOffset = m_database.setting(lyricOffsetKey(*track), QStringLiteral("0")).toInt();
+    m_lyricsService->setOffsetMs(savedOffset);
+    const bool handled = m_lyricsService->load(track.value_or(TrackRecord{}));
     m_lyricsService->setPositionMs(positionMs());
     if (track && track->source == QLatin1String("netease")) {
         ++m_lyricRequestCount;
-        m_onlineProvider.loadLyrics(track->id, track->providerId);
+        m_onlineProvider.loadLyrics(track->id, track->providerId, QStringLiteral("NetEase"));
+    } else if (track && !handled) {
+        const bool isBili = track->source.startsWith(QLatin1String("bilibili"));
+        const QString query = m_autoMatchLyrics
+            ? LyricsService::cleanSearchQuery(track->title, track->artist, isBili)
+            : QString{};
+        if (!query.isEmpty()) {
+            m_pendingCacheMatchTrackId = track->id;
+            m_lyricsService->beginExternalLoad(track->id);
+            ++m_lyricRequestCount;
+            m_onlineProvider.matchLyrics(track->id, query, track->title, track->artist,
+                                         track->durationMs, isBili);
+        } else {
+            m_lyricsService->setUnavailableError(
+                track->id, track->source == QLatin1String("local")
+                               ? tr("No sidecar lyrics found")
+                               : tr("Lyrics are not available for this source"));
+        }
     }
 }
 
@@ -817,6 +963,7 @@ QVariantMap MusicController::mprisMetadata() const
     const QString followingLyric = nextLyric();
     metadata.insert(QStringLiteral("xesam:asText"), lyric);
     metadata.insert(QStringLiteral("kos:currentLyric"), lyric);
+    metadata.insert(QStringLiteral("kos:currentLyricTranslation"), currentLyricTranslation());
     metadata.insert(QStringLiteral("kos:nextLyric"), followingLyric);
     metadata.insert(QStringLiteral("kos:lyricIndex"), currentLyricIndex());
     metadata.insert(QStringLiteral("kos:playbackStatus"), playbackStatusText());
@@ -1744,6 +1891,8 @@ void MusicController::openUri(const QString &uriOrPath)
 }
 
 void MusicController::requestRaise() { emit raiseRequested(); }
+
+void MusicController::requestQuit() { emit quitRequested(); }
 
 void MusicController::clearError() { setError({}); }
 

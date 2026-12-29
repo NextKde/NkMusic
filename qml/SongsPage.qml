@@ -62,6 +62,7 @@ ColumnLayout {
             height: item ? item.implicitHeight : page.topContentInset
         }
         model: page.trackModel
+        cacheBuffer: 120
         leftMargin: 24; rightMargin: 24
         footer: Item { width: list.width; height: page.bottomContentInset }
         ScrollBar.vertical: ScrollBar {}
@@ -126,34 +127,54 @@ ColumnLayout {
                         hint: Accessible.name
                         onClicked: page.music.toggleTrackFavorite(page.onlineView ? "online" : page.albumView ? "album" : "library", page.onlineView || page.albumView ? row.index : row.trackId)
                     }
-                    MusicActionButton {
-                        visible: !page.queueView
-                        iconOnly: true; iconName: "text_insert"; implicitWidth: 28; implicitHeight: 28
-                        Accessible.name: Language.text("Play next", "下一首播放"); hint: Accessible.name
-                        onClicked: { if (page.albumView) page.music.playAlbumRowNext(row.index); else if (page.onlineView) page.music.playOnlineNext(row.index); else page.music.playTrackNext(row.trackId) }
+                    Loader {
+                        active: !page.queueView
+                        visible: active
+                        Layout.preferredWidth: active ? 28 : 0
+                        Layout.preferredHeight: 28
+                        sourceComponent: MusicActionButton {
+                            iconOnly: true; iconName: "text_insert"; implicitWidth: 28; implicitHeight: 28
+                            Accessible.name: Language.text("Play next", "下一首播放"); hint: Accessible.name
+                            onClicked: { if (page.albumView) page.music.playAlbumRowNext(row.index); else if (page.onlineView) page.music.playOnlineNext(row.index); else page.music.playTrackNext(row.trackId) }
+                        }
                     }
-                    MusicActionButton {
-                        visible: page.queueView
-                        enabled: row.index !== page.music.queueIndex && row.index !== page.music.queueIndex + 1
-                        opacity: enabled ? 1 : 0
-                        hoverEnabled: enabled
-                        iconOnly: true; iconName: "arrow_up_to_line"; implicitWidth: 28; implicitHeight: 28
-                        Accessible.name: Language.text("Move to play next", "移至下一首播放"); hint: enabled ? Accessible.name : ""
-                        onClicked: page.music.moveQueueRowNext(row.index)
+                    Loader {
+                        active: page.queueView
+                        visible: active
+                        Layout.preferredWidth: active ? 28 : 0
+                        Layout.preferredHeight: 28
+                        sourceComponent: MusicActionButton {
+                            enabled: row.index !== page.music.queueIndex && row.index !== page.music.queueIndex + 1
+                            opacity: enabled ? 1 : 0
+                            hoverEnabled: enabled
+                            iconOnly: true; iconName: "arrow_up_to_line"; implicitWidth: 28; implicitHeight: 28
+                            Accessible.name: Language.text("Move to play next", "移至下一首播放"); hint: enabled ? Accessible.name : ""
+                            onClicked: page.music.moveQueueRowNext(row.index)
+                        }
                     }
-                    MusicActionButton {
-                        visible: page.queueView
-                        iconOnly: true; iconName: "chevron_up"; implicitWidth: 28; implicitHeight: 28
-                        enabled: row.index > 0
-                        Accessible.name: Language.text("Move up", "上移"); hint: Accessible.name
-                        onClicked: page.music.moveQueueRow(row.index, row.index - 1)
+                    Loader {
+                        active: page.queueView
+                        visible: active
+                        Layout.preferredWidth: active ? 28 : 0
+                        Layout.preferredHeight: 28
+                        sourceComponent: MusicActionButton {
+                            iconOnly: true; iconName: "chevron_up"; implicitWidth: 28; implicitHeight: 28
+                            enabled: row.index > 0
+                            Accessible.name: Language.text("Move up", "上移"); hint: Accessible.name
+                            onClicked: page.music.moveQueueRow(row.index, row.index - 1)
+                        }
                     }
-                    MusicActionButton {
-                        visible: page.queueView
-                        iconOnly: true; iconName: "chevron_down"; implicitWidth: 28; implicitHeight: 28
-                        enabled: row.index < list.count - 1
-                        Accessible.name: Language.text("Move down", "下移"); hint: Accessible.name
-                        onClicked: page.music.moveQueueRow(row.index, row.index + 1)
+                    Loader {
+                        active: page.queueView
+                        visible: active
+                        Layout.preferredWidth: active ? 28 : 0
+                        Layout.preferredHeight: 28
+                        sourceComponent: MusicActionButton {
+                            iconOnly: true; iconName: "chevron_down"; implicitWidth: 28; implicitHeight: 28
+                            enabled: row.index < list.count - 1
+                            Accessible.name: Language.text("Move down", "下移"); hint: Accessible.name
+                            onClicked: page.music.moveQueueRow(row.index, row.index + 1)
+                        }
                     }
                     MusicActionButton {
                         iconOnly: true
@@ -162,25 +183,41 @@ ColumnLayout {
                         Accessible.name: page.queueView ? Language.text("Remove from queue", "移出队列") : Language.text("Add to queue", "加入队列"); hint: Accessible.name
                         onClicked: { if (page.queueView) page.music.removeQueueRow(row.index); else if (page.albumView) page.music.enqueueAlbumRow(row.index); else if (page.onlineView) page.music.enqueueOnlineRow(row.index); else page.music.enqueueTrack(row.trackId) }
                     }
-                    MusicActionButton {
-                        iconOnly: true; iconName: "playlist"; implicitWidth: 28; implicitHeight: 28
-                        objectName: (page.albumView || page.onlineView) && row.index === 0 ? (page.albumView ? "reviewSaveAlbumFirst" : "reviewSaveOnlineFirst") : ""
-                        visible: page.onlineView || page.albumView || page.queueView
-                        Accessible.name: Language.text("Save to local playlist", "保存到本机歌单"); hint: Accessible.name
-                        onClicked: { if (page.queueView) page.addToPlaylistRequested(row.trackId); else page.saveToPlaylistRequested(row.index) }
+                    Loader {
+                        active: page.onlineView || page.albumView || page.queueView
+                        visible: active
+                        Layout.preferredWidth: active ? 28 : 0
+                        Layout.preferredHeight: 28
+                        sourceComponent: MusicActionButton {
+                            iconOnly: true; iconName: "playlist"; implicitWidth: 28; implicitHeight: 28
+                            objectName: (page.albumView || page.onlineView) && row.index === 0 ? (page.albumView ? "reviewSaveAlbumFirst" : "reviewSaveOnlineFirst") : ""
+                            Accessible.name: Language.text("Save to local playlist", "保存到本机歌单"); hint: Accessible.name
+                            onClicked: { if (page.queueView) page.addToPlaylistRequested(row.trackId); else page.saveToPlaylistRequested(row.index) }
+                        }
                     }
-                    MusicActionButton {
-                        visible: page.playlistView
-                        iconOnly: true; iconName: "minus"; implicitWidth: 28; implicitHeight: 28
-                        Accessible.name: Language.text("Remove from playlist", "从歌单移除")
-                        hint: Accessible.name
-                        onClicked: page.music.removeTrackFromPlaylist(page.playlistId, row.trackId)
+                    Loader {
+                        active: page.playlistView
+                        visible: active
+                        Layout.preferredWidth: active ? 28 : 0
+                        Layout.preferredHeight: 28
+                        sourceComponent: MusicActionButton {
+                            iconOnly: true; iconName: "minus"; implicitWidth: 28; implicitHeight: 28
+                            Accessible.name: Language.text("Remove from playlist", "从歌单移除")
+                            hint: Accessible.name
+                            onClicked: page.music.removeTrackFromPlaylist(page.playlistId, row.trackId)
+                        }
                     }
-                    MusicActionButton {
-                        iconOnly: true
-                        visible: !page.queueView && !page.albumView; text: "···"; implicitWidth: 30; implicitHeight: 28
-                        Accessible.name: page.onlineView ? Language.text("Song details", "歌曲详情") : Language.text("Add to playlist", "加入歌单"); hint: Accessible.name
-                        onClicked: { if (page.onlineView) { page.detailsAnchorItem = this; page.detailsRequested(row.index); } else page.addToPlaylistRequested(row.trackId) }
+                    Loader {
+                        active: !page.queueView && !page.albumView
+                        visible: active
+                        Layout.preferredWidth: active ? 30 : 0
+                        Layout.preferredHeight: 28
+                        sourceComponent: MusicActionButton {
+                            iconOnly: true
+                            text: "···"; implicitWidth: 30; implicitHeight: 28
+                            Accessible.name: page.onlineView ? Language.text("Song details", "歌曲详情") : Language.text("Add to playlist", "加入歌单"); hint: Accessible.name
+                            onClicked: { if (page.onlineView) { page.detailsAnchorItem = this; page.detailsRequested(row.index); } else page.addToPlaylistRequested(row.trackId) }
+                        }
                     }
                 }
             }

@@ -105,6 +105,7 @@ public:
 
     bool chinese() const { return m_chinese; }
     Q_INVOKABLE void setChinese(bool chinese);
+    Q_INVOKABLE void prepareQuit();
 
     quint32 menuRevision() const { return m_menuRevision; }
     void bumpMenuLayout();
@@ -141,6 +142,7 @@ private:
     QString m_serviceName;
     SniIconPixmapList m_iconPixmaps;
     bool m_enabled = true;
+    bool m_quitting = false;
     bool m_objectsRegistered = false;
     bool m_serviceRegistered = false;
     bool m_registered = false;
