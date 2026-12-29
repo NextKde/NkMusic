@@ -8,6 +8,12 @@ Item {
     id: root
     property LiquidBackdrop backdrop: null
     property real materialOpacity: LiquidStyle.panelMaterialOpacity
+    property alias tintStrength: material.tintStrength
+    property alias blurStrength: material.blurStrength
+    // Optional neutral outline, separate from the optical edge glint.
+    property real highlightStrength: 0.32
+    property real borderWidth: 0
+    property color borderColor: "transparent"
     property real cornerRadius: 12
     property real arrowHeight: 8
     property real arrowWidth: 18
@@ -36,10 +42,11 @@ Item {
     layer.enabled: GraphicsInfo.api !== GraphicsInfo.Software
     layer.effect: MultiEffect {
         shadowEnabled: true
-        shadowOpacity: 0.16
-        shadowBlur: 0.65
-        shadowVerticalOffset: 4
-        blurMax: 32
+        shadowOpacity: 0.36
+        shadowBlur: 0.85
+        shadowHorizontalOffset: 0
+        shadowVerticalOffset: 0
+        blurMax: 48
         autoPaddingEnabled: true
     }
     Shape {
@@ -50,7 +57,7 @@ Item {
         preferredRendererType: Shape.CurveRenderer
         ShapePath {
             strokeWidth: -1
-            fillColor: root.sampling ? "white" : (Foundation.AppTheme.dark ? "#29292D" : "#F7F7F9")
+            fillColor: root.sampling ? "white" : (Foundation.AppTheme.dark ? "#000000" : "#FFFFFF")
             PathSvg { path: root.contour }
         }
     }
@@ -60,7 +67,19 @@ Item {
         backdrop: root.backdrop
         materialOpacity: root.materialOpacity
         reduceTransparency: root.reduceTransparency
-        cornerRadius: 0
+        cornerRadius: root.cornerRadius
+        popoverShape: true
+        arrowHeight: root.arrowHeight
+        arrowWidth: root.arrowWidth
+        arrowX: root.tipX
+        arrowOnBottom: root.arrowOnBottom
+        highlightStrength: root.highlightStrength
+        // Scene-space upper-left illumination, transformed with the sample axes.
+        lightDirection: Qt.vector2d(
+            -0.6 * sampleAxisX.x / Math.max(1, width) * (backdrop && backdrop.sourceItem ? backdrop.sourceItem.width : 1)
+                - 0.8 * sampleAxisX.y / Math.max(1, width) * (backdrop && backdrop.sourceItem ? backdrop.sourceItem.height : 1),
+            -0.6 * sampleAxisY.x / Math.max(1, height) * (backdrop && backdrop.sourceItem ? backdrop.sourceItem.width : 1)
+                - 0.8 * sampleAxisY.y / Math.max(1, height) * (backdrop && backdrop.sourceItem ? backdrop.sourceItem.height : 1))
         shadowEnabled: false
     }
     ShaderEffectSource {
@@ -78,4 +97,17 @@ Item {
         maskEnabled: true
         maskSource: silhouette
     }
+    Shape {
+        anchors.fill: parent
+        visible: root.borderWidth > 0 && root.borderColor.a > 0
+        preferredRendererType: Shape.CurveRenderer
+        ShapePath {
+            fillColor: "transparent"
+            strokeWidth: Math.max(0, root.borderWidth)
+            strokeColor: root.borderColor
+            joinStyle: ShapePath.RoundJoin
+            PathSvg { path: root.contour }
+        }
+    }
+
 }

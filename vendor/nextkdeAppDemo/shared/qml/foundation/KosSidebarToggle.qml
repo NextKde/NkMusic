@@ -1,6 +1,6 @@
 import QtQuick
-import "../../Icons" as Symbols
 import QtQuick.Controls
+import "../../Icons" as Symbols
 
 KosToolButton {
     id: root

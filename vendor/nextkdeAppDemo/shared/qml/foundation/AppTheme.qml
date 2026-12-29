@@ -4,7 +4,6 @@ import QtQuick
 import "../i18n"
 
 QtObject {
-    id: theme
     // Qt.formatDate* uses the C locale; use the selected UI locale explicitly.
     readonly property var uiLocale: Qt.locale()
     function formatDate(date, format) {
@@ -249,6 +248,96 @@ QtObject {
     readonly property int motionNormal: reduceMotion ? 0 : 220
     readonly property real hoverScale: reduceMotion ? 1 : 1.012
     readonly property real pressScale: reduceMotion ? 1 : 0.968
+
+    readonly property Text _textRendererProbe: Text {}
+
+    function _transformListActive(transforms): bool {
+        // A transform can leave the list without notifying the Item. Keep
+        // observing both axes and later transforms even when an earlier one is active.
+        let active = false
+        for (let i = 0; transforms && i < transforms.length; ++i) {
+            const transform = transforms[i]
+            if (transform instanceof Translate)
+                continue
+            if (transform instanceof Scale) {
+                const x = transform.xScale
+                const y = transform.yScale
+                if (x !== 1 || y !== 1)
+                    active = true
+            } else if (!(transform instanceof Rotation) || transform.angle !== 0) {
+                active = true
+            }
+        }
+        return active
+    }
+
+    // Item.transform has no change signal. Read the list in a synchronous
+    // handler and let the calling binding observe each transform's properties.
+    signal _readTransforms(Item item, var receive)
+    on_ReadTransforms: (item, receive) => receive(item.transform)
+
+    // Component.onCompleted can still populate or replace the list after a
+    // binding's first read. Keep snapshots only until the next event turn.
+    property var _pendingTransforms: ({ items: new Map(), serial: 0 })
+
+    function _sameTransforms(before, after): bool {
+        if (!before || before.length !== after.length)
+            return false
+        for (let i = 0; i < before.length; ++i) {
+            if (before[i] !== after[i])
+                return false
+        }
+        return true
+    }
+
+    function _checkTransforms(pending, cutoff): void {
+        if (pending !== _pendingTransforms)
+            return
+        // QV4 iterators can skip the next key after deletion. Walk a snapshot.
+        for (const [item, entry] of Array.from(pending.items)) {
+            const after = item?.transform
+            if (after && !_sameTransforms(entry.before, after)) {
+                _pendingTransforms = { items: new Map(), serial: 0 }
+                return
+            }
+            // A sibling may have read this same item after Qt dequeued us.
+            // Its setup can still change the list before the next check.
+            if (entry.lastRead <= cutoff)
+                pending.items.delete(item)
+        }
+    }
+
+    function hasActiveTransform(item: Item): bool {
+        let transforms = null
+        _readTransforms(item, list => { transforms = list })
+        const pending = _pendingTransforms
+        let entry = pending.items.get(item)
+        if (!entry) {
+            entry = { before: Array.from(transforms) }
+            pending.items.set(item, entry)
+        } else if (entry.before && !_sameTransforms(entry.before, transforms)) {
+            // A second binding saw another list. Even if the first list is
+            // restored before the deferred check, this binding must reread it.
+            entry.before = null
+        }
+        // Qt coalesces calls and keeps the last arguments. Renew the check
+        // even when a sibling already recorded the same transform list.
+        entry.lastRead = ++pending.serial
+        Qt.callLater(_checkTransforms, pending, entry.lastRead)
+        return _transformListActive(transforms)
+    }
+
+    function textRenderType(item: Item): int {
+        const renderer = _textRendererProbe.renderType
+        if (renderer === Text.NativeRendering) {
+            for (let current = item; current; current = current.parent) {
+                if (current.scale !== 1 || current.rotation !== 0
+                        || hasActiveTransform(current))
+                    return Text.QtRendering
+            }
+        }
+        return renderer
+    }
 
     function clamp(value, minimum, maximum) {
         return Math.max(minimum, Math.min(maximum, value))

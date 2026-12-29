@@ -24,6 +24,7 @@ qt_add_qml_module(kos_ui
         foundation/KosCheckBox.qml
         foundation/KosComboBox.qml
         foundation/KosTextArea.qml
+        foundation/KosAppWindow.qml
         foundation/KosApplicationWindow.qml
         foundation/KosWindowControls.qml
         foundation/KosWindowResizeHandles.qml
@@ -31,6 +32,11 @@ qt_add_qml_module(kos_ui
         foundation/KosCard.qml
         foundation/SettingsGroup.qml
         foundation/SettingsItem.qml
+        foundation/SettingsTextField.qml
+        foundation/SettingsTextArea.qml
+        foundation/SettingsSwitch.qml
+        foundation/SettingsDateField.qml
+        foundation/SettingsTimeField.qml
         foundation/SettingsAppearancePreview.qml
         foundation/KosWorkspaceDialog.qml
         foundation/KosItemDelegate.qml
@@ -70,6 +76,7 @@ qt_add_qml_module(kos_ui
         controls/LiquidPopover.qml
         controls/LiquidPopoverItem.qml
         controls/LiquidPopoverSurface.qml
+        controls/LiquidFilePicker.qml
         controls/LiquidDialog.qml
         controls/LiquidDialogButton.qml
         controls/LiquidDialogSurface.qml
@@ -80,8 +87,18 @@ qt_add_qml_module(kos_ui
         controls/LiquidNavBar.qml
         controls/LiquidTextField.qml
         controls/LiquidSegmentedControl.qml
+        controls/LiquidSpinBox.qml
+        controls/LiquidMenu.qml
+        controls/LiquidMenuItem.qml
+        controls/LiquidColorPopover.qml
+        controls/LiquidFontPopover.qml
         controls/SelectionHighlight.qml
+        controls/VisionGlass.qml
     RESOURCES
+        controls/shaders/liquid_popover.vert
+        controls/shaders/liquid_popover.frag
+        controls/shaders/liquid_popover.vert.qsb
+        controls/shaders/liquid_popover.frag.qsb
         controls/shaders/liquid_dialog.vert
         controls/shaders/liquid_dialog.frag
         controls/shaders/liquid_dialog.vert.qsb
