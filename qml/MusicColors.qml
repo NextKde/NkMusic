@@ -13,8 +13,11 @@ QtObject {
     readonly property int sidebarSearchIconSize: 14
     readonly property int sidebarControlInset: 12
     readonly property int sidebarIconGap: 6
-    readonly property color sidebarLabelPrimary: AppTheme.dark ? Qt.rgba(1, 1, 1, .92) : Qt.rgba(0, 0, 0, .92)
-    readonly property color sidebarLabelSecondary: AppTheme.dark ? Qt.rgba(1, 1, 1, .62) : Qt.rgba(0, 0, 0, .62)
+    readonly property color sidebarSurface: AppTheme.dark ? "#242426" : "#f2f2f4"
+    // Preserve the normal label colors without letting moving covers tint the glyphs.
+    readonly property color sidebarInk: AppTheme.dark ? AppTheme.whiteSeed : AppTheme.blackSeed
+    readonly property color sidebarLabelPrimary: Qt.tint(sidebarSurface, AppTheme.withAlpha(sidebarInk, .92))
+    readonly property color sidebarLabelSecondary: Qt.tint(sidebarSurface, AppTheme.withAlpha(sidebarInk, .62))
     readonly property color sidebarLabelTertiary: AppTheme.dark ? Qt.rgba(1, 1, 1, .40) : Qt.rgba(0, 0, 0, .40)
     readonly property color text: AppTheme.text
     readonly property color icon: AppTheme.dark ? "#cdd1d7" : "#555b63"
