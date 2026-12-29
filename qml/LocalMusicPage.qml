@@ -15,6 +15,7 @@ ColumnLayout {
     signal importRequested()
     signal clearSearchRequested()
     signal addToPlaylistRequested(double trackId)
+    signal contextMenuRequested(Item anchor, real localX, real localY, var spec)
     readonly property bool songView: ["songs", "detail", "playlist", "favorites", "recent"].indexOf(section) >= 0
     readonly property var displayedModel: section === "playlist" ? music.playlistTracksModel : section === "favorites" ? music.favoritesModel : section === "recent" ? music.recentModel : music.libraryModel
     spacing: 12
@@ -93,6 +94,7 @@ ColumnLayout {
             : page.music.librarySearch.length ? Language.text("No matching songs. Try another search.", "没有匹配的歌曲，请更换关键词。")
             : Language.text("Your music starts here. Import a folder to build your library.", "从导入音乐文件夹开始，建立你的曲库。")
         onAddToPlaylistRequested: trackId => page.addToPlaylistRequested(trackId)
+        onContextMenuRequested: (anchor, localX, localY, spec) => page.contextMenuRequested(anchor, localX, localY, spec)
         onImportRequested: page.importRequested()
     }
     ScrollView {

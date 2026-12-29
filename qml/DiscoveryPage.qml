@@ -22,6 +22,8 @@ ScrollView {
     signal nowPlayingRequested()
     signal albumRequested(string filter, string title)
     signal collectionRequested(string section, int row)
+    signal saveToPlaylistRequested(string section, int row)
+    signal contextMenuRequested(Item anchor, real localX, real localY, var spec)
     contentWidth: availableWidth
     clip: true
     // Only a horizontally scrolled shelf inside the viewport can cover the sidebar.
@@ -47,25 +49,48 @@ ScrollView {
         property string title: ""
         property string subtitle: ""
         property string actionText: ""
+        property bool showPlayActions: false
         signal actionRequested()
+        signal playAllRequested()
+        signal enqueueAllRequested()
         Layout.fillWidth: true
-        implicitHeight: Math.max(titleCopy.implicitHeight, titleAction.visible ? titleAction.height : 0)
+        implicitHeight: Math.max(titleCopy.implicitHeight, titleActions.height)
         ColumnLayout {
             id: titleCopy
             anchors.left: parent.left
-            anchors.right: titleAction.visible ? titleAction.left : parent.right
-            anchors.rightMargin: titleAction.visible ? 16 : 0
+            anchors.right: titleActions.visible ? titleActions.left : parent.right
+            anchors.rightMargin: titleActions.visible ? 16 : 0
             anchors.verticalCenter: parent.verticalCenter
             spacing: 4
             Label { text: sectionTitle.title; color: AppTheme.text; font.pixelSize: 21; font.weight: Font.Bold }
             Label { visible: text.length > 0; text: sectionTitle.subtitle; color: AppTheme.mutedText; font.pixelSize: 12; Layout.fillWidth: true; wrapMode: Text.WordWrap }
         }
-        MusicActionButton {
-            id: titleAction
-            anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-            visible: sectionTitle.actionText.length > 0
-            text: sectionTitle.actionText; implicitHeight: 28
-            onClicked: sectionTitle.actionRequested()
+        RowLayout {
+            id: titleActions
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 6
+            visible: sectionTitle.showPlayActions || sectionTitle.actionText.length > 0
+            MusicActionButton {
+                visible: sectionTitle.showPlayActions
+                iconName: "mediaPlay"; iconFilled: true; iconSize: 11; iconColor: MusicColors.sidebarAccent
+                text: Language.text("Play all", "播放全部")
+                implicitHeight: 28
+                onClicked: sectionTitle.playAllRequested()
+            }
+            MusicActionButton {
+                visible: sectionTitle.showPlayActions
+                iconOnly: true; iconName: "plus"; iconSize: 13
+                implicitWidth: 28; implicitHeight: 28
+                Accessible.name: Language.text("Add all to queue", "全部加入队列")
+                hint: Accessible.name
+                onClicked: sectionTitle.enqueueAllRequested()
+            }
+            MusicActionButton {
+                visible: sectionTitle.actionText.length > 0
+                text: sectionTitle.actionText; implicitHeight: 28
+                onClicked: sectionTitle.actionRequested()
+            }
         }
     }
     component FeedState: RowLayout {
@@ -95,25 +120,20 @@ ScrollView {
         Layout.fillWidth: true; spacing: 10
         SectionTitle { title: shelf.heading }
         FeedState { state: shelf.state }
-        Flickable {
+        ListView {
             id: shelfView
             Layout.fillWidth: true; Layout.preferredHeight: 204
             visible: (shelf.state.items || []).length > 0
-            contentWidth: covers.width; contentHeight: height; clip: false
-            boundsBehavior: Flickable.StopAtBounds; flickableDirection: Flickable.HorizontalFlick
+            orientation: ListView.Horizontal; spacing: 14; clip: false; cacheBuffer: 320
+            boundsBehavior: Flickable.StopAtBounds
             ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
-            Row {
-                id: covers; spacing: 14
-                Repeater {
-                    model: (shelf.state.items || []).slice(shelf.startIndex)
-                    delegate: AlbumTile {
-                        required property var modelData
-                        required property int index
-                        width: 152; title: modelData.title || ""; subtitle: modelData.artist || ""
-                        artwork: modelData.artwork || ""
-                        onClicked: shelf.albums ? page.onlineAlbumRequested(index + shelf.startIndex) : page.collectionRequested(shelf.section, index + shelf.startIndex)
-                    }
-                }
+            model: (shelf.state.items || []).slice(shelf.startIndex)
+            delegate: AlbumTile {
+                required property var modelData
+                required property int index
+                width: 152; title: modelData.title || ""; subtitle: modelData.artist || ""
+                artwork: modelData.artwork || ""
+                onClicked: shelf.albums ? page.onlineAlbumRequested(index + shelf.startIndex) : page.collectionRequested(shelf.section, index + shelf.startIndex)
             }
         }
     }
@@ -128,7 +148,10 @@ ScrollView {
         Layout.fillWidth: true; spacing: compact ? 8 : 10
         SectionTitle {
             title: songSection.heading
+            showPlayActions: (songSection.state.items || []).length > 0
             actionText: (songSection.state.items || []).length <= songSection.limit ? "" : songSection.expanded ? Language.text("Show less", "收起") : Language.text("See all", "查看全部")
+            onPlayAllRequested: page.music.playDiscoverySong(songSection.section, 0)
+            onEnqueueAllRequested: page.music.enqueueDiscoverySection(songSection.section)
             onActionRequested: songSection.expanded = !songSection.expanded
         }
         FeedState { state: songSection.state }
@@ -137,21 +160,66 @@ ScrollView {
             columnSpacing: 20; rowSpacing: 0
             Repeater {
                 model: (songSection.state.items || []).slice(0, songSection.expanded ? undefined : songSection.limit)
-                delegate: AbstractButton {
+                delegate: Item {
+                    id: songRow
                     required property var modelData
                     required property int index
-                    Layout.fillWidth: true; Layout.preferredWidth: 1; implicitHeight: songSection.compact ? 48 : 58
-                    hoverEnabled: true
-                    Accessible.name: Language.text("Play ", "播放 ") + (modelData.title || "")
-                    onClicked: page.music.playDiscoverySong(songSection.section, index)
-                    background: Rectangle { radius: 8; color: parent.hovered ? MusicColors.hoverFill : "transparent"; border.width: parent.visualFocus ? 1 : 0; border.color: MusicColors.sidebarAccent }
-                    contentItem: RowLayout {
-                        spacing: songSection.compact ? 10 : 12
-                        Artwork { Layout.preferredWidth: songSection.compact ? 38 : 46; Layout.preferredHeight: songSection.compact ? 38 : 46; source: modelData.artwork || ""; title: modelData.title || ""; radius: 6 }
+                    Layout.fillWidth: true; Layout.preferredWidth: 1
+                    implicitHeight: songSection.compact ? 48 : 58
+                    Accessible.role: Accessible.ListItem
+                    Accessible.name: modelData.title || ""
+                    HoverHandler { id: rowHover }
+                    Rectangle {
+                        anchors.fill: parent; radius: 8
+                        color: rowHover.hovered ? MusicColors.hoverFill : "transparent"
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        acceptedButtons: Qt.LeftButton
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: page.music.playDiscoverySong(songSection.section, songRow.index)
+                    }
+                    TapHandler {
+                        acceptedButtons: Qt.RightButton
+                        onTapped: eventPoint => page.contextMenuRequested(songRow, eventPoint.position.x, eventPoint.position.y, {
+                            source: "discovery:" + songSection.section,
+                            row: songRow.index,
+                            trackId: -1,
+                            playlistId: -1,
+                            title: songRow.modelData.title || "",
+                            artist: songRow.modelData.artist || ""
+                        })
+                    }
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 6; anchors.rightMargin: 8
+                        spacing: songSection.compact ? 8 : 10
+                        Artwork { Layout.preferredWidth: songSection.compact ? 38 : 44; Layout.preferredHeight: songSection.compact ? 38 : 44; source: songRow.modelData.artwork || ""; title: songRow.modelData.title || ""; radius: 6 }
                         ColumnLayout {
                             Layout.fillWidth: true; spacing: songSection.compact ? 2 : 4
-                            Label { Layout.fillWidth: true; text: modelData.title || ""; elide: Text.ElideRight; font.pixelSize: 13; font.weight: Font.Medium; color: AppTheme.text }
-                            Label { Layout.fillWidth: true; text: modelData.artist || ""; elide: Text.ElideRight; font.pixelSize: 11; color: AppTheme.mutedText }
+                            Label { Layout.fillWidth: true; text: songRow.modelData.title || ""; elide: Text.ElideRight; font.pixelSize: 13; font.weight: Font.Medium; color: AppTheme.text }
+                            Label { Layout.fillWidth: true; text: songRow.modelData.artist || ""; elide: Text.ElideRight; font.pixelSize: 11; color: AppTheme.mutedText }
+                        }
+                        MusicActionButton {
+                            flat: true; iconOnly: true; iconName: "text_insert"; iconSize: 13
+                            implicitWidth: 26; implicitHeight: 26
+                            objectName: songSection.section === "newSongs" && songRow.index === 0 ? "discoveryPlayNextFirst" : ""
+                            Accessible.name: Language.text("Play next", "下一首播放"); hint: Accessible.name
+                            onClicked: page.music.playDiscoveryNext(songSection.section, songRow.index)
+                        }
+                        MusicActionButton {
+                            flat: true; iconOnly: true; iconName: "plus"; iconSize: 13
+                            implicitWidth: 26; implicitHeight: 26
+                            objectName: songSection.section === "newSongs" && songRow.index === 0 ? "discoveryEnqueueFirst" : ""
+                            Accessible.name: Language.text("Add to queue", "加入队列"); hint: Accessible.name
+                            onClicked: page.music.enqueueDiscoverySong(songSection.section, songRow.index)
+                        }
+                        MusicActionButton {
+                            flat: true; iconOnly: true; iconName: "playlist"; iconSize: 13
+                            implicitWidth: 26; implicitHeight: 26
+                            objectName: songSection.section === "newSongs" && songRow.index === 0 ? "discoverySavePlaylistFirst" : ""
+                            Accessible.name: Language.text("Save to local playlist", "保存到本机歌单"); hint: Accessible.name
+                            onClicked: page.saveToPlaylistRequested(songSection.section, songRow.index)
                         }
                         VectorIcon { name: "mediaPlay"; filled: true; size: 12; color: MusicColors.sidebarAccent }
                     }
@@ -182,52 +250,46 @@ ScrollView {
                 subtitle: Language.text("Explore playlists from NetEase Cloud Music.", "探索网易云音乐的歌单精选。")
             }
             FeedState { state: page.feed("playlists") }
-            Flickable {
+            ListView {
                 id: featuredPlaylists
                 readonly property real cardWidth: (width - 32) / 2.5
                 readonly property real cardHeight: cardWidth * 0.75
                 Layout.fillWidth: true; Layout.preferredHeight: cardHeight
                 visible: page.feed("playlists").items.length > 0
-                contentWidth: featuredRow.width; contentHeight: height
+                orientation: ListView.Horizontal; spacing: 16; cacheBuffer: 420
                 // Keep scrolled covers in the real scene for sidebar backdrop sampling.
                 // The page clips at the window edge; the sidebar paints above this shelf.
                 clip: false; boundsBehavior: Flickable.StopAtBounds
-                flickableDirection: Flickable.HorizontalFlick
                 ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
-                Row {
-                    id: featuredRow; spacing: 16
-                Repeater {
-                    model: page.feed("playlists").items
-                    delegate: AbstractButton {
-                        id: feature
-                        required property var modelData
-                        required property int index
-                        width: featuredPlaylists.cardWidth; height: featuredPlaylists.cardHeight
-                        hoverEnabled: true
-                        Accessible.name: modelData.title || ""
-                        onClicked: page.collectionRequested("playlists", index)
-                        background: Rectangle { radius: 12; color: MusicColors.placeholder }
-                        contentItem: Item {
-                            Artwork { anchors.fill: parent; source: modelData.artwork || ""; title: modelData.title || ""; radius: 12 }
-                            Rectangle {
-                                anchors.fill: parent; radius: 12
-                                gradient: Gradient {
-                                    GradientStop { position: 0; color: "#08000000" }
-                                    GradientStop { position: .4; color: "#18000000" }
-                                    GradientStop { position: 1; color: "#dd000000" }
-                                }
+                model: page.feed("playlists").items
+                delegate: AbstractButton {
+                    id: feature
+                    required property var modelData
+                    required property int index
+                    width: featuredPlaylists.cardWidth; height: featuredPlaylists.cardHeight
+                    hoverEnabled: true
+                    Accessible.name: modelData.title || ""
+                    onClicked: page.collectionRequested("playlists", index)
+                    background: Rectangle { radius: 12; color: MusicColors.placeholder }
+                    contentItem: Item {
+                        Artwork { anchors.fill: parent; source: modelData.artwork || ""; title: modelData.title || ""; radius: 12 }
+                        Rectangle {
+                            anchors.fill: parent; radius: 12
+                            gradient: Gradient {
+                                GradientStop { position: 0; color: "#08000000" }
+                                GradientStop { position: .4; color: "#18000000" }
+                                GradientStop { position: 1; color: "#dd000000" }
                             }
-                            Column {
-                                anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: 20; spacing: 8
-                                Label { text: Language.text("PLAYLIST SPOTLIGHT", "歌单精选"); color: "#dddddd"; font.pixelSize: 10; font.weight: Font.DemiBold; font.letterSpacing: 1 }
-                                Label { width: parent.width; text: modelData.title || ""; color: "white"; font.pixelSize: 22; font.weight: Font.Bold; wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight }
-                                Label { width: parent.width; text: modelData.artist || Language.text("NetEase Cloud Music", "网易云音乐"); color: "#dddddd"; font.pixelSize: 11; elide: Text.ElideRight }
-                            }
-                            Rectangle { anchors.fill: parent; radius: 12; color: feature.hovered ? "#0cffffff" : "transparent"; border.width: feature.visualFocus ? 2 : 0; border.color: MusicColors.sidebarAccent }
                         }
-                        padding: 0
+                        Column {
+                            anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: 20; spacing: 8
+                            Label { text: Language.text("PLAYLIST SPOTLIGHT", "歌单精选"); color: "#dddddd"; font.pixelSize: 10; font.weight: Font.DemiBold; font.letterSpacing: 1 }
+                            Label { width: parent.width; text: modelData.title || ""; color: "white"; font.pixelSize: 22; font.weight: Font.Bold; wrapMode: Text.WordWrap; maximumLineCount: 2; elide: Text.ElideRight }
+                            Label { width: parent.width; text: modelData.artist || Language.text("NetEase Cloud Music", "网易云音乐"); color: "#dddddd"; font.pixelSize: 11; elide: Text.ElideRight }
+                        }
+                        Rectangle { anchors.fill: parent; radius: 12; color: feature.hovered ? "#0cffffff" : "transparent"; border.width: feature.visualFocus ? 2 : 0; border.color: MusicColors.sidebarAccent }
                     }
-                }
+                    padding: 0
                 }
             }
         }

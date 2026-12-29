@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(KMusic VERSION 0.1.0 LANGUAGES CXX)
+project(KMusic VERSION 0.2.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 include(GNUInstallDirs)
@@ -17,14 +17,15 @@ add_subdirectory(vendor/nextkdeAppDemo/shared/qml kos-ui)
 add_subdirectory(src/providers)
 qt_add_executable(kmusic src/main.cpp
     src/AudioCache.cpp src/AudioCache.h src/MetadataScanner.cpp src/MetadataScanner.h
-    src/MusicDatabase.cpp src/MusicDatabase.h src/MusicTypes.h src/MprisService.cpp src/MprisService.h
+    src/MusicDatabase.cpp src/MusicDatabase.h src/MusicTypes.h src/MprisService.cpp src/MprisService.h src/SystemTrayService.cpp src/SystemTrayService.h
     src/PlaybackHttpHeaders.cpp src/PlaybackEngine.cpp src/PlaybackEngine.h src/Transcoder.cpp src/Transcoder.h
     src/LxSourceService.cpp src/LxSourceService.h src/LyricsService.cpp src/LyricsService.h
     src/OnlineMusicProvider.cpp src/OnlineMusicProvider.h src/AccountController.cpp src/AccountController.h src/SubsonicProvider.cpp src/SubsonicProvider.h)
 set_source_files_properties(qml/MusicColors.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 qt_add_qml_module(kmusic URI NextKde.Music VERSION 1.0 RESOURCE_PREFIX /qt/qml
     SOURCES src/MusicController.cpp src/MusicController.h src/MusicControllerBilibili.cpp src/BilibiliAccountController.cpp src/BilibiliAccountController.h src/BilibiliDiscoveryController.cpp src/BilibiliDiscoveryController.h src/BilibiliLibraryController.cpp src/BilibiliLibraryController.h src/BilibiliController.cpp src/BilibiliController.h src/TrackListModel.cpp src/TrackListModel.h
-    QML_FILES qml/MusicSettingsSwitch.qml qml/MusicContentPopover.qml qml/MusicDialog.qml qml/BilibiliDiscoveryPage.qml qml/BilibiliFeedSection.qml qml/BilibiliPersonalPage.qml qml/BilibiliPage.qml qml/SearchHistory.mjs qml/MusicTextField.qml qml/MediaSourcesPage.qml qml/SettingsPage.qml qml/SearchDialog.qml qml/LocalMusicPage.qml qml/PersonalPage.qml qml/UiLanguage.mjs qml/NavigationHomePage.qml qml/LocalFoldersPage.qml qml/SourceConnectionDialog.qml qml/SourceDemoPage.qml qml/MusicSourceCatalog.mjs qml/CollectionList.qml qml/OnlineAlbumPage.qml qml/AccountDialog.qml qml/MusicColors.qml qml/MusicActionButton.qml qml/MusicNavigationButton.qml qml/MusicSelect.qml qml/Main.qml qml/Artwork.qml qml/AlbumTile.qml qml/DiscoveryPage.qml qml/SongsPage.qml qml/PlayerBar.qml qml/WindowChrome.qml qml/MusicWindowControls.qml qml/NowPlaying.qml qml/OnlinePage.qml)
+    QML_FILES qml/MiniPlayer.qml qml/BilibiliPartsDialog.qml qml/QueueDrawer.qml qml/TrackContextMenu.qml qml/MusicSettingsSwitch.qml qml/MusicContentPopover.qml qml/MusicDialog.qml qml/BilibiliDiscoveryPage.qml qml/BilibiliFeedSection.qml qml/BilibiliPersonalPage.qml qml/BilibiliPage.qml qml/SearchHistory.mjs qml/MusicTextField.qml qml/MediaSourcesPage.qml qml/SettingsPage.qml qml/SearchDialog.qml qml/LocalMusicPage.qml qml/PersonalPage.qml qml/UiLanguage.mjs qml/NavigationHomePage.qml qml/LocalFoldersPage.qml qml/SourceConnectionDialog.qml qml/SourceDemoPage.qml qml/MusicSourceCatalog.mjs qml/CollectionList.qml qml/OnlineAlbumPage.qml qml/AccountDialog.qml qml/MusicColors.qml qml/MusicActionButton.qml qml/MusicNavigationButton.qml qml/MusicSelect.qml qml/Main.qml qml/Artwork.qml qml/AlbumTile.qml qml/DiscoveryPage.qml qml/SongsPage.qml qml/PlayerBar.qml qml/WindowChrome.qml qml/MusicWindowControls.qml qml/NowPlaying.qml qml/OnlinePage.qml
+    RESOURCES qml/shaders/rounded_artwork.vert.qsb qml/shaders/rounded_artwork.frag.qsb)
 target_include_directories(kmusic PRIVATE src)
 target_link_libraries(kmusic PRIVATE kmusic_provider_core)
 include(vendor/nextkdeAppDemo/shared/platform/sidebar/KosSidebarBlur.cmake)

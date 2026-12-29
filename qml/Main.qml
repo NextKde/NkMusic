@@ -18,14 +18,26 @@ ApplicationWindow {
     flags: Qt.Window | Qt.FramelessWindowHint
     property string navigationArea: "discover"
     property string onlineProvider: "netease"
+    function openSettings() {
+        settingsLoader.active = true
+        if (settingsLoader.item) settingsLoader.item.open()
+    }
+    function openBilibiliParts(source, row) {
+        music.bilibili.openPartsForSource(source, row)
+        bilibiliPartsDialog.open()
+    }
     function openPrimary(area) {
+        if (area === "settings") {
+            openSettings()
+            return
+        }
         if (area === "discover" || area === "personal") {
             selectSource(onlineProvider)
             navigationArea = area
             if (area === "personal") destination = "personalHome"
         } else if (area === "local") {
             selectSource("local"); navigationArea = area; localPage.openSection("songs"); destination = "localHome"
-        } else { navigationArea = area; destination = area === "media" ? "mediaHome" : "settingsHome" }
+        } else { navigationArea = area; destination = "mediaHome" }
     }
     property string selectedSource: "netease"
     property string selectedSourceEntry: "discover"
@@ -70,6 +82,7 @@ ApplicationWindow {
     property string collectionReturnDestination: "new"
     property Item focusBeforeNow: null
     onDestinationChanged: {
+        if (destination === "now") queueDrawer.open = false
         if (destination !== "now") lastContentDestination = destination
         else if (window.activeFocusItem && window.activeFocusItem !== nowPlaying)
             focusBeforeNow = window.activeFocusItem
@@ -152,6 +165,66 @@ ApplicationWindow {
         property bool centerLyrics: false
         property bool lyricBlur: true
         property bool smoothLyrics: true
+        property bool systemTrayEnabled: true
+        property bool closeToTray: true
+        property bool miniPlayerAlwaysOnTop: true
+        property bool hideMainOnMiniPlayer: true
+        property bool miniPlayerCompact: false
+        property int miniPlayerX: -1
+        property int miniPlayerY: -1
+    }
+    property bool quitting: false
+    readonly property bool miniPlayerOpen: miniPlayerLoader.item !== null && miniPlayerLoader.item.visible
+    readonly property bool effectiveCloseToTray: userPreferences.systemTrayEnabled && userPreferences.closeToTray && systemTray.registered
+    function showMainWindow() {
+        window.showNormal()
+        window.raise()
+        window.requestActivate()
+    }
+    function hideMainWindow() {
+        if (settingsLoader.item) settingsLoader.item.visible = false
+        window.visible = false
+    }
+    function openMiniPlayer() {
+        miniPlayerLoader.active = true
+        if (miniPlayerLoader.item) miniPlayerLoader.item.open()
+        if (userPreferences.hideMainOnMiniPlayer) window.hideMainWindow()
+    }
+    function closeMiniPlayer(restoreMain) {
+        if (miniPlayerLoader.item) miniPlayerLoader.item.visible = false
+        if (restoreMain && !window.visible) window.showMainWindow()
+    }
+    function toggleMiniPlayer() {
+        if (window.miniPlayerOpen) window.closeMiniPlayer(true)
+        else window.openMiniPlayer()
+    }
+    function quitApplication() {
+        window.quitting = true
+        if (userPreferences.rememberWindowSize && visibility === Window.Windowed) {
+            userPreferences.savedWidth = width; userPreferences.savedHeight = height
+        }
+        userPreferences.sync()
+        if (settingsLoader.item) settingsLoader.item.visible = false
+        if (miniPlayerLoader.item) miniPlayerLoader.item.visible = false
+        Qt.quit()
+    }
+    Binding { target: systemTray; property: "enabled"; value: userPreferences.systemTrayEnabled }
+    Binding { target: systemTray; property: "mainWindowVisible"; value: window.visible }
+    Binding { target: systemTray; property: "miniPlayerVisible"; value: window.miniPlayerOpen }
+    Connections {
+        target: systemTray
+        function onActivateRequested() {
+            if (!window.visible || window.visibility === Window.Minimized) window.showMainWindow()
+            else if (window.effectiveCloseToTray) window.hideMainWindow()
+            else window.showMainWindow()
+        }
+        function onToggleMainWindowRequested() {
+            if (window.visible) window.hideMainWindow()
+            else window.showMainWindow()
+        }
+        function onToggleMiniPlayerRequested() { window.toggleMiniPlayer() }
+        function onOpenSettingsRequested() { window.openSettings() }
+        function onQuitRequested() { window.quitApplication() }
     }
     Component.onCompleted: {
         AppTheme.compactDesign = true
@@ -167,13 +240,25 @@ ApplicationWindow {
         function onAppearanceModeChanged() { userPreferences.appearance = AppTheme.appearanceMode }
         function onReduceMotionChanged() { userPreferences.reducedMotion = AppTheme.reduceMotion }
     }
-    onClosing: {
+    onClosing: close => {
         if (userPreferences.rememberWindowSize && visibility === Window.Windowed) {
             userPreferences.savedWidth = width; userPreferences.savedHeight = height
         }
         userPreferences.sync()
+        if (!window.quitting && (window.effectiveCloseToTray || window.miniPlayerOpen)) {
+            close.accepted = false
+            window.hideMainWindow()
+        } else {
+            window.quitting = true
+            if (settingsLoader.item) settingsLoader.item.visible = false
+            if (miniPlayerLoader.item) miniPlayerLoader.item.visible = false
+            Qt.quit()
+        }
     }
     Shortcut { sequence: "Ctrl+O"; onActivated: { window.selectSource("local"); folderDialog.open() } }
+    Shortcut { sequence: "Ctrl+,"; onActivated: window.openSettings() }
+    Shortcut { sequence: "Ctrl+M"; onActivated: window.toggleMiniPlayer() }
+    Shortcut { sequence: "Ctrl+Q"; onActivated: window.quitApplication() }
     // Controls own Space for activation/editing; the playback shortcut must not
     // steal it from a focused child (for example a dialog button or select).
     function focusConsumesSpace(item) {
@@ -188,12 +273,25 @@ ApplicationWindow {
         return nowPlaying.ownsControlFocus(item)
     }
     Shortcut { sequence: "Space"; enabled: !window.focusConsumesSpace(window.activeFocusItem); onActivated: music.togglePlayPause() }
+    Shortcut {
+        sequence: "Escape"
+        enabled: queueDrawer.open && window.destination !== "now" && !trackContextMenu.visible && !addDialog.visible && !playlistDialog.visible && !accountDialog.visible && !sourceConnectionDialog.visible && !bilibiliPartsDialog.visible
+        onActivated: queueDrawer.open = false
+    }
+    function showToast(message) {
+        if (!message || !message.length) return
+        toastPill.message = message
+        toastPill.shown = true
+        toastTimer.restart()
+    }
+    Timer { id: toastTimer; interval: 2600; onTriggered: toastPill.shown = false }
     Connections {
         target: music
         function onRaiseRequested() { window.showNormal(); window.raise(); window.requestActivate() }
         function onPreparedPlaylistTrackSaved() { addDialog.close() }
         function onDiscoveryCollectionOpened() { window.collectionReturnDestination = "new"; window.destination = "onlineAlbum" }
         function onPersonalCollectionOpened() { window.collectionReturnDestination = "personalHome"; window.destination = "onlineAlbum" }
+        function onUserMessage(message) { window.showToast(message) }
     }
     Connections {
         target: music.account
@@ -232,7 +330,7 @@ ApplicationWindow {
             x: 236; y: 0; width: parent.width - x; height: parent.height
             color: window.contentColor
         }
-        LiquidBackdrop { id: appBackdrop; sourceItem: controlUnderlay; maximumTextureSize: 2048 }
+        LiquidBackdrop { id: appBackdrop; sourceItem: controlUnderlay; resolutionScale: 0.1; maximumTextureSize: 64 }
         Rectangle {
             x: 236; y: 0; width: parent.width - x; height: parent.height
             color: window.contentColor
@@ -241,11 +339,8 @@ ApplicationWindow {
                 MediaSourcesPage {
                     anchors.fill: parent; visible: window.contentDestination === "mediaHome"
                     music: window.music; bottomContentInset: window.playerContentInset
-                }
-                SettingsPage {
-                    anchors.fill: parent; visible: window.contentDestination === "settingsHome"
-                    music: window.music; preferences: userPreferences; bottomContentInset: window.playerContentInset
-                    onClearSearchRequested: searchPopup.clearAllHistory()
+                    onSaveToPlaylistRequested: row => window.openPlaylistPicker("media", row)
+                    onContextMenuRequested: (anchor, localX, localY, spec) => trackContextMenu.openAt(anchor, localX, localY, spec)
                 }
                 LocalMusicPage {
                     id: localPage
@@ -254,16 +349,24 @@ ApplicationWindow {
                     onImportRequested: folderDialog.open()
                     onClearSearchRequested: { window.rememberSourceSearch("local", ""); music.setSearch("") }
                     onAddToPlaylistRequested: trackId => window.openPlaylistPicker("library", trackId)
+                    onContextMenuRequested: (anchor, localX, localY, spec) => trackContextMenu.openAt(anchor, localX, localY, spec)
                 }
                 BilibiliDiscoveryPage {
                     anchors.fill: parent; visible: window.contentDestination === "bilibiliDiscover"
                     backend: music.bilibili; bottomContentInset: window.playerContentInset
                     onSignInRequested: window.openAccount()
+                    onSaveToPlaylistRequested: (section, row) => window.openPlaylistPicker("bilibiliDiscovery:" + section, row)
+                    onPartsRequested: (source, row) => window.openBilibiliParts(source, row)
+                    onContextMenuRequested: (anchor, localX, localY, spec) => trackContextMenu.openAt(anchor, localX, localY, spec)
                 }
                 BilibiliPage {
                     id: bilibiliPage; anchors.fill: parent; visible: window.contentDestination === "bilibili"
                     backend: music.bilibili; bottomContentInset: window.playerContentInset
                     onDiscoverRequested: { window.selectedSourceEntry = "recommend"; window.destination = "bilibiliDiscover" }
+                    onSaveToPlaylistRequested: (source, row) => window.openPlaylistPicker(source, row)
+                    onPartsRequested: (source, row) => window.openBilibiliParts(source, row)
+                    onDirectPartsDialogRequested: bilibiliPartsDialog.open()
+                    onContextMenuRequested: (anchor, localX, localY, spec) => trackContextMenu.openAt(anchor, localX, localY, spec)
                 }
                 PersonalPage {
                     anchors.fill: parent
@@ -271,11 +374,16 @@ ApplicationWindow {
                     music: window.music; provider: window.onlineProvider
                     bottomContentInset: window.playerContentInset
                     onSignInRequested: window.openAccount()
+                    onSaveToPlaylistRequested: (section, row) => window.openPlaylistPicker("personal:" + section, row)
+                    onContextMenuRequested: (anchor, localX, localY, spec) => trackContextMenu.openAt(anchor, localX, localY, spec)
                 }
                 BilibiliPersonalPage {
                     anchors.fill: parent; visible: window.contentDestination === "personalHome" && window.onlineProvider === "bilibili"
                     backend: music.bilibili; bottomContentInset: window.playerContentInset
                     onSignInRequested: window.openAccount()
+                    onSaveToPlaylistRequested: row => window.openPlaylistPicker("bilibiliLibrary", row)
+                    onPartsRequested: row => window.openBilibiliParts("bilibiliLibrary", row)
+                    onContextMenuRequested: (anchor, localX, localY, spec) => trackContextMenu.openAt(anchor, localX, localY, spec)
                 }
                 DiscoveryPage {
                     id: discover
@@ -291,6 +399,8 @@ ApplicationWindow {
                         window.collectionReturnDestination = "new"
                         music.openDiscoveryItem(section, row)
                     }
+                    onSaveToPlaylistRequested: (section, row) => window.openPlaylistPicker("discovery:" + section, row)
+                    onContextMenuRequested: (anchor, localX, localY, spec) => trackContextMenu.openAt(anchor, localX, localY, spec)
                     onNowPlayingRequested: window.destination = "now"
                     onAlbumRequested: (filter, title) => { window.music.setLibraryView("album", filter); window.pageTitle = title; window.destination = "detail" }
                 }
@@ -310,6 +420,7 @@ ApplicationWindow {
                     trackModel: recentView ? music.recentModel : favoritesView ? music.favoritesModel : queueView ? music.queueModel : playlistView ? music.playlistTracksModel : music.libraryModel
                     onImportRequested: { window.selectSource("local"); folderDialog.open() }
                     onAddToPlaylistRequested: trackId => window.openPlaylistPicker("library", trackId)
+                    onContextMenuRequested: (anchor, localX, localY, spec) => trackContextMenu.openAt(anchor, localX, localY, spec)
                 }
                 ScrollView {
                     id: groupScroll
@@ -329,7 +440,7 @@ ApplicationWindow {
                         Item { Layout.preferredHeight: window.playerContentInset; Layout.fillWidth: true }
                     }
                 }
-                OnlineAlbumPage { id: albumPage; anchors.fill: parent; visible: window.contentDestination === "onlineAlbum"; music: window.music; bottomContentInset: window.playerContentInset; onBackRequested: window.destination = window.collectionReturnDestination; onSaveToPlaylistRequested: row => window.openPlaylistPicker("album", row) }
+                OnlineAlbumPage { id: albumPage; anchors.fill: parent; visible: window.contentDestination === "onlineAlbum"; music: window.music; bottomContentInset: window.playerContentInset; onBackRequested: window.destination = window.collectionReturnDestination; onSaveToPlaylistRequested: row => window.openPlaylistPicker("album", row); onContextMenuRequested: (anchor, localX, localY, spec) => trackContextMenu.openAt(anchor, localX, localY, spec) }
                 LocalFoldersPage {
                     showHeading: !floatingHeader.visible
                     anchors.fill: parent; visible: window.contentDestination === "folders"
@@ -356,6 +467,7 @@ ApplicationWindow {
                     }
                 }
                 OnlinePage { id: onlinePage; bottomContentInset: window.playerContentInset; anchors.fill: parent; visible: window.contentDestination === "online"; music: window.music; onCollectionRequested: row => window.openCollection(row); onSaveToPlaylistRequested: row => window.openPlaylistPicker("online", row)
+                    onContextMenuRequested: (anchor, localX, localY, spec) => trackContextMenu.openAt(anchor, localX, localY, spec)
                     onQueryTextChanged: {
                         if (window.selectedSource === "netease" && !window.restoringSourceSearch) {
                             window.rememberSourceSearch("netease", queryText)
@@ -413,7 +525,6 @@ ApplicationWindow {
                 : window.contentDestination === "personalHome" ? Language.text("Personal", "个人")
                 : window.contentDestination === "localHome" ? Language.text("Local Music", "本地音乐")
                 : window.contentDestination === "mediaHome" ? Language.text("Media Sources", "媒体源")
-                : window.contentDestination === "settingsHome" ? Language.text("Settings", "设置")
                 : window.contentDestination === "folders" ? Language.text("Music folders", "音乐文件夹")
                 : window.contentDestination === "sourceDemo" ? window.sourceLabel(window.sourcePrototypeEntry)
                 : window.contentDestination === "albums" ? Language.text("Albums", "专辑")
@@ -623,7 +734,7 @@ ApplicationWindow {
                     Label { text: Language.text("Local & Sources", "本地与媒体源"); color: MusicColors.sidebarLabelSecondary; font.pixelSize: MusicColors.sidebarCaptionSize; font.weight: Font.DemiBold; Layout.topMargin: MusicColors.sidebarGroupGap; Layout.leftMargin: MusicColors.sidebarControlInset }
                     SidebarRow { text: Language.text("Local Music", "本地音乐"); iconName: "folder"; checked: window.navigationArea === "local"; onClicked: window.openPrimary("local") }
                     SidebarRow { text: Language.text("Media Sources", "媒体源"); iconName: "music_albums"; checked: window.navigationArea === "media"; onClicked: window.openPrimary("media") }
-                    SidebarRow { Layout.topMargin: MusicColors.sidebarGroupGap; text: Language.text("Settings", "设置"); iconName: "settings"; checked: window.navigationArea === "settings"; onClicked: window.openPrimary("settings") }
+                    SidebarRow { Layout.topMargin: MusicColors.sidebarGroupGap; text: Language.text("Settings", "设置"); iconName: "settings"; checked: settingsLoader.item !== null && settingsLoader.item.visible; onClicked: window.openPrimary("settings") }
                     Item { implicitHeight: MusicColors.sidebarGroupGap }
                 }
             }
@@ -631,15 +742,49 @@ ApplicationWindow {
         }
 
         }
-        LiquidBackdrop { id: playerBackdrop; sourceItem: pageScene; registerAsDefault: false; blur: .19; maximumTextureSize: 2560 }
-        PlayerBar { id: player; visible: window.nowPlayingProgress < 1; opacity: 1 - window.nowPlayingProgress; enabled: window.destination !== "now"; anchors.bottom: parent.bottom; anchors.bottomMargin: 16
+        LiquidBackdrop { id: playerBackdrop; sourceItem: pageScene; registerAsDefault: false; active: pageScene.visible; resolutionScale: 0.5; blur: .19; maximumTextureSize: 1280 }
+        PlayerBar { id: player; z: 12; visible: window.nowPlayingProgress < 1; opacity: 1 - window.nowPlayingProgress; enabled: window.destination !== "now"; anchors.bottom: parent.bottom; anchors.bottomMargin: 16
             width: Math.min(820, parent.width - 236 - 32); x: 236 + (parent.width - 236 - width) / 2
-            backdrop: playerBackdrop; music: window.music; onQueueRequested: window.navigate("queue", Language.text("Play queue", "播放队列")); onNowPlayingRequested: window.destination = "now" }
+            backdrop: playerBackdrop; music: window.music; popupScene: window.musicPopupScene; queueDrawerOpen: queueDrawer.open; miniPlayerOpen: window.miniPlayerOpen
+            onQueueRequested: queueDrawer.open = !queueDrawer.open; onNowPlayingRequested: window.destination = "now"; onMiniPlayerRequested: window.toggleMiniPlayer() }
+        QueueDrawer {
+            id: queueDrawer
+            anchors.fill: parent
+            z: 16
+            music: window.music
+            bottomClearance: player.height + 24
+            onFullQueueRequested: { queueDrawer.open = false; window.navigate("queue", Language.text("Play queue", "播放队列")) }
+            onContextMenuRequested: (anchor, localX, localY, spec) => trackContextMenu.openAt(anchor, localX, localY, spec)
+        }
+        Rectangle {
+            id: toastPill
+            property bool shown: false
+            property string message: ""
+            z: 18
+            visible: opacity > 0.01 && window.nowPlayingProgress < 1
+            opacity: shown ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: AppTheme.reduceMotion ? 0 : 180; easing.type: Easing.OutCubic } }
+            x: 236 + (parent.width - 236 - width) / 2
+            y: parent.height - window.playerContentInset - height - ((music.errorMessage.length > 0 || music.scanning) ? 38 : 10)
+            width: Math.min(440, toastLabel.implicitWidth + 32)
+            height: 34; radius: 17
+            color: AppTheme.dark ? "#e62c2c2e" : "#e61c1c1e"
+            border.width: 1; border.color: AppTheme.withAlpha("#ffffff", 0.14)
+            Label {
+                id: toastLabel
+                anchors.centerIn: parent
+                width: Math.min(408, implicitWidth)
+                text: toastPill.message; textFormat: Text.PlainText
+                elide: Text.ElideRight; color: "#ffffff"
+                font.pixelSize: 12; font.weight: Font.Medium
+            }
+        }
         NowPlaying {
             lyricFontSize: userPreferences.lyricFontSize
             centerLyrics: userPreferences.centerLyrics
             lyricBlur: userPreferences.lyricBlur
             smoothLyrics: userPreferences.smoothLyrics
+            popupScene: window.musicPopupScene
             id: nowPlaying; anchors.fill: parent
             z: 20
             visible: window.destination === "now" || window.nowPlayingProgress > 0
@@ -650,14 +795,32 @@ ApplicationWindow {
             transform: Translate { y: (1 - window.nowPlayingProgress) * nowPlaying.height * .12 }
             music: window.music
             onCloseRequested: window.closeNowPlaying()
+            onSaveToPlaylistRequested: window.openPlaylistPicker("current", 0)
+            onMiniPlayerRequested: window.openMiniPlayer()
         }
         WindowChrome { z: nowPlaying.visible ? 30 : 0; width: parent.width; targetWindow: window }
 
+    }
+    TrackContextMenu {
+        id: trackContextMenu
+        music: window.music
+        sourceItem: window.musicPopupScene
+        onSaveToPlaylistRequested: (source, rowOrId) => window.openPlaylistPicker(source, rowOrId)
+        onPartsRequested: (source, row) => window.openBilibiliParts(source, row)
+    }
+    BilibiliPartsDialog {
+        id: bilibiliPartsDialog
+        music: window.music
+        onSaveToPlaylistRequested: (source, row) => window.openPlaylistPicker(source, row)
+        onSignInRequested: { bilibiliPartsDialog.close(); window.openAccount() }
     }
     LiquidBackdrop {
         id: popupBackdrop
         sourceItem: appCanvas
         registerAsDefault: false
+        active: window.active && GraphicsInfo.api !== GraphicsInfo.Software
+        resolutionScale: 0.25
+        maximumTextureSize: 512
         blur: 0.85
     }
     SourceConnectionDialog {
@@ -669,6 +832,33 @@ ApplicationWindow {
         }
     }
     AccountDialog { id: accountDialog; account: music.account }
+    Loader {
+        id: settingsLoader
+        active: false
+        sourceComponent: Component {
+            SettingsPage {
+                parentWindow: window
+                music: window.music
+                preferences: userPreferences
+                onClearSearchRequested: searchPopup.clearAllHistory()
+            }
+        }
+    }
+    Loader {
+        id: miniPlayerLoader
+        active: false
+        sourceComponent: Component {
+            MiniPlayer {
+                mainWindow: window
+                music: window.music
+                preferences: userPreferences
+                onRestoreMainRequested: if (!window.visible) window.showMainWindow()
+                onSaveToPlaylistRequested: { window.showMainWindow(); window.openPlaylistPicker("current", 0) }
+                onSettingsRequested: window.openSettings()
+                onQuitRequested: window.quitApplication()
+            }
+        }
+    }
     KosWindowResizeHandles { targetWindow: window }
     FolderDialog { id: folderDialog; title: Language.text("Import music folder", "导入音乐文件夹"); onAccepted: { window.openPrimary("local"); music.addLibraryFolder(selectedFolder.toString()) } }
     MusicDialog {
@@ -679,25 +869,41 @@ ApplicationWindow {
         onAccepted: { if (playlistName.text.trim()) music.createPlaylist(playlistName.text.trim()); playlistName.text = "" }
     }
     MusicDialog {
-        id: addDialog; anchors.centerIn: parent; width: 360; modal: true; title: Language.text("Save to local playlist", "保存到本机歌单"); standardButtons: Dialog.Close
+        id: addDialog; anchors.centerIn: parent; width: Math.min(400, window.width - 48); modal: true; title: Language.text("Save to local playlist", "保存到本机歌单"); standardButtons: Dialog.Close
         onOpened: { newPlaylistName.text = ""; newPlaylistName.forceActiveFocus() }
         onClosed: { newPlaylistName.text = ""; music.clearPreparedPlaylistTrack() }
         contentItem: ColumnLayout {
-            Label { text: music.preparedPlaylistTitle; color: AppTheme.text; font.weight: Font.DemiBold; Layout.fillWidth: true; elide: Text.ElideRight }
+            spacing: 12
+            Label { text: music.preparedPlaylistTitle; textFormat: Text.PlainText; color: AppTheme.text; font.weight: Font.DemiBold; Layout.fillWidth: true; elide: Text.ElideRight }
             RowLayout {
-                Layout.fillWidth: true
-                MusicTextField { id: newPlaylistName; materialForm: true; placeholderText: Language.text("New playlist name", "新歌单名称"); Layout.fillWidth: true }
+                Layout.fillWidth: true; spacing: 8
+                MusicTextField {
+                    id: newPlaylistName
+                    Layout.fillWidth: true; Layout.minimumWidth: 0; implicitHeight: 30
+                    materialForm: true; placeholderText: Language.text("New playlist name", "新歌单名称")
+                    onAccepted: { if (text.trim().length > 0) { music.createPlaylist(text.trim()); text = "" } }
+                }
                 LiquidDialogButton { primaryAction: true; objectName: "reviewCreateLocalPlaylist"; text: Language.text("Create", "创建"); enabled: newPlaylistName.text.trim().length > 0; onClicked: { music.createPlaylist(newPlaylistName.text.trim()); newPlaylistName.text = "" } }
             }
-            Label { visible: music.playlists.length === 0; text: Language.text("Create a playlist above, then choose it to save this song.", "先创建歌单，再选择歌单保存歌曲。"); color: AppTheme.text; wrapMode: Text.WordWrap }
-            Repeater {
-                model: music.playlists
-                delegate: MusicNavigationButton {
-                    required property var modelData
-                    required property int index
-                    objectName: index === 0 ? "reviewSavePlaylistFirst" : ""
-                    Layout.fillWidth: true; text: modelData.name
-                    onClicked: music.savePreparedPlaylistTrack(modelData.id)
+            Label { visible: music.playlists.length === 0; Layout.fillWidth: true; text: Language.text("Create a playlist above, then choose it to save this song.", "先创建歌单，再选择歌单保存歌曲。"); color: AppTheme.mutedText; font.pixelSize: 12; wrapMode: Text.WordWrap }
+            ScrollView {
+                visible: music.playlists.length > 0
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(220, playlistChoices.implicitHeight)
+                contentWidth: availableWidth; clip: true
+                ColumnLayout {
+                    id: playlistChoices
+                    width: parent.width; spacing: 4
+                    Repeater {
+                        model: music.playlists
+                        delegate: MusicNavigationButton {
+                            required property var modelData
+                            required property int index
+                            objectName: index === 0 ? "reviewSavePlaylistFirst" : ""
+                            Layout.fillWidth: true; text: modelData.name
+                            onClicked: music.savePreparedPlaylistTrack(modelData.id)
+                        }
+                    }
                 }
             }
         }

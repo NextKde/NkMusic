@@ -9,6 +9,7 @@ Item {
     property real bottomContentInset: 0
     signal collectionRequested(int row)
     signal saveToPlaylistRequested(int row)
+    signal contextMenuRequested(Item anchor, real localX, real localY, var spec)
     readonly property var reviewList: music.onlineSearchKind === "song" ? songContent.reviewList : collections
     property alias queryText: query.text
     function openQualityMenu() { qualitySelect.openMenu() }
@@ -28,6 +29,7 @@ Item {
         showHeading: false; topContentInset: fixedHeader.height + 12
         music: page.music; bottomContentInset: page.bottomContentInset; trackModel: page.music.onlineModel; onlineView: true
         onSaveToPlaylistRequested: row => page.saveToPlaylistRequested(row)
+        onContextMenuRequested: (anchor, localX, localY, spec) => page.contextMenuRequested(anchor, localX, localY, spec)
         onDetailsRequested: row => { details.anchorItem = detailsAnchorItem; page.music.requestOnlineDetail(row); details.open() }
     }
     CollectionList {
@@ -40,7 +42,7 @@ Item {
     }
     }
     // Independent sibling source: no header controls, no recursive sampling.
-    LiquidBackdrop { id: headerBackdrop; sourceItem: searchScrollScene; registerAsDefault: false; blur: .18 }
+    LiquidBackdrop { id: headerBackdrop; sourceItem: searchScrollScene; registerAsDefault: false; active: page.visible; resolutionScale: 0.5; maximumTextureSize: 1024; blur: .18 }
     Item {
         id: fixedHeader
         width: parent.width; height: 140

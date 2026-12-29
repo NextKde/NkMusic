@@ -11,7 +11,10 @@ Item {
     property bool centerLyrics: false
     property bool lyricBlur: true
     property bool smoothLyrics: true
+    property Item popupScene: null
     signal closeRequested()
+    signal saveToPlaylistRequested()
+    signal miniPlayerRequested()
     onVisibleChanged: if (visible) {
         presentationMode = 1
         music.lyricsEnabled = true
@@ -45,11 +48,11 @@ Item {
         id: ambientScene
         anchors.fill: parent
         Rectangle { anchors.fill: parent; color: "#192432" }
-        Image { id: ambientCover; anchors.fill: parent; source: page.music.currentArtworkUrl; asynchronous: true; sourceSize: Qt.size(800, 800); fillMode: Image.PreserveAspectCrop; visible: false }
-        MultiEffect { anchors.fill: parent; source: ambientCover; visible: ambientCover.status === Image.Ready; blurEnabled: true; blurMax: 64; blur: 1; saturation: -.2; opacity: .50; autoPaddingEnabled: false }
+        Image { id: ambientCover; anchors.fill: parent; source: page.visible ? page.music.currentArtworkUrl : ""; asynchronous: true; sourceSize: Qt.size(256, 256); fillMode: Image.PreserveAspectCrop; visible: false }
+        MultiEffect { anchors.fill: parent; source: ambientCover; visible: page.visible && ambientCover.status === Image.Ready; blurEnabled: true; blurMax: 64; blur: 1; saturation: -.2; opacity: .50; autoPaddingEnabled: false }
         Rectangle { anchors.fill: parent; color: "#45111b2a" }
     }
-    LiquidBackdrop { id: ambientBackdrop; sourceItem: ambientScene; registerAsDefault: false }
+    LiquidBackdrop { id: ambientBackdrop; sourceItem: ambientScene; registerAsDefault: false; active: page.visible; resolutionScale: 0.5; maximumTextureSize: 1024 }
     MusicActionButton { surfaceColor: "#33485f"; textColor: page.foreground;
         x: 16; y: 16; implicitWidth: 34; implicitHeight: 34
         materialForm: false; backdrop: ambientBackdrop
@@ -99,6 +102,60 @@ Item {
                     Accessible.name: page.music.currentFavorite ? Language.text("Remove local favorite", "取消本机收藏") : Language.text("Add local favorite", "加入本机收藏")
                     hint: Accessible.name
                     onClicked: page.music.toggleTrackFavorite("current", 0)
+                }
+                MusicActionButton {
+                    flat: true; iconOnly: true; iconName: "playlist"
+                    iconColor: page.foreground
+                    implicitWidth: 30; implicitHeight: 30; enabled: page.music.currentTrackId > 0
+                    Accessible.name: Language.text("Save to local playlist", "保存到本机歌单")
+                    hint: Accessible.name
+                    onClicked: page.saveToPlaylistRequested()
+                }
+                MusicActionButton {
+                    id: npSleepBtn
+                    flat: true; iconOnly: true
+                    iconName: page.music.sleepTimerActive ? "moon_fill" : "moon"
+                    iconFilled: page.music.sleepTimerActive
+                    iconColor: page.music.sleepTimerActive ? MusicColors.sidebarAccent : page.foreground
+                    implicitWidth: 30; implicitHeight: 30
+                    Accessible.name: page.music.sleepTimerActive
+                        ? (page.music.sleepTimerMode === "endOfTrack"
+                            ? Language.text("Sleep timer: after this track", "定时关闭：播完当前曲")
+                            : Language.text("Sleep timer: %1:%2 left", "定时关闭：剩余 %1:%2")
+                                .arg(Math.floor(page.music.sleepTimerRemainingSec / 60))
+                                .arg((page.music.sleepTimerRemainingSec % 60 < 10 ? "0" : "") + (page.music.sleepTimerRemainingSec % 60)))
+                        : Language.text("Sleep timer", "定时关闭")
+                    hint: Accessible.name
+                    onClicked: npSleepMenu.openAtAnchor()
+                    LiquidPopover {
+                        id: npSleepMenu
+                        anchorItem: npSleepBtn
+                        sourceItem: page.popupScene
+                        LiquidPopoverItem { iconName: "clock"; text: Language.text("15 minutes", "15 分钟"); onTriggered: page.music.setSleepTimerMinutes(15) }
+                        LiquidPopoverItem { iconName: "clock"; text: Language.text("30 minutes", "30 分钟"); onTriggered: page.music.setSleepTimerMinutes(30) }
+                        LiquidPopoverItem { iconName: "clock"; text: Language.text("45 minutes", "45 分钟"); onTriggered: page.music.setSleepTimerMinutes(45) }
+                        LiquidPopoverItem { iconName: "clock"; text: Language.text("60 minutes", "60 分钟"); onTriggered: page.music.setSleepTimerMinutes(60) }
+                        MenuSeparator {}
+                        LiquidPopoverItem {
+                            iconName: page.music.sleepTimerMode === "endOfTrack" ? "checkmark" : "moon"
+                            text: Language.text("After current track", "播完当前曲停止")
+                            onTriggered: page.music.setSleepTimerEndOfTrack()
+                        }
+                        LiquidPopoverItem {
+                            iconName: "xmark"
+                            enabled: page.music.sleepTimerActive
+                            text: Language.text("Turn off timer", "关闭定时")
+                            onTriggered: page.music.cancelSleepTimer()
+                        }
+                    }
+                }
+                MusicActionButton {
+                    flat: true; iconOnly: true; iconName: "rectangle_on_rectangle"
+                    iconColor: page.foreground
+                    implicitWidth: 30; implicitHeight: 30
+                    Accessible.name: Language.text("MiniPlayer · Ctrl+M", "迷你播放器 · Ctrl+M")
+                    hint: Accessible.name
+                    onClicked: page.miniPlayerRequested()
                 }
             }
             Label { text: page.music.currentArtist + (page.music.currentAlbum ? " — " + page.music.currentAlbum : ""); color: page.secondary; font.pixelSize: 13; Layout.fillWidth: true; elide: Text.ElideRight }

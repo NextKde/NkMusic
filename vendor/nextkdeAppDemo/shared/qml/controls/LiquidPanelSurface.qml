@@ -12,11 +12,22 @@ Item {
     property real materialOpacity: LiquidStyle.panelMaterialOpacity
     property bool reduceTransparency: Foundation.AppTheme.reduceTransparency
     property bool darkAppearance: Foundation.AppTheme.dark
-    property color tintColor: darkAppearance ? "#29292D" : "#F7F7F9"
+    property color tintColor: darkAppearance ? "#000000" : "#FFFFFF"
+    // Ordinary dialog tokens, selected by this surface's explicit appearance.
+    // Keep independent of optical tint; hosts may override the opaque fallback.
+    property color fallbackColor: darkAppearance ? "#2C2C2E" : "#F7F7F9"
     // Tint is independent of the glass-layer opacity.
     property real tintStrength: darkAppearance ? 0.24 : 0.18
     property real blurStrength: 0.7
     property real refractionStrength: 8
+    // Optional body-and-arrow optics used by the shared Popover surface.
+    property bool popoverShape: false
+    property real arrowHeight: 8
+    property real arrowWidth: 18
+    property real arrowX: width / 2
+    property bool arrowOnBottom: false
+    property real highlightStrength: 0.32
+    property vector2d lightDirection: Qt.vector2d(-0.6, -0.8)
     property bool shadowEnabled: true
     readonly property real effectiveRadius: Math.max(1, Math.min(cornerRadius, width / 2, height / 2))
     readonly property bool canSample: !reduceTransparency && visible && backdrop !== null
@@ -84,7 +95,7 @@ Item {
         preferredRendererType: Shape.CurveRenderer
         ShapePath {
             strokeWidth: -1
-            fillColor: root.tintColor
+            fillColor: root.fallbackColor
             PathSvg { path: root.contour }
         }
     }
@@ -93,8 +104,8 @@ Item {
         anchors.fill: parent
         active: root.canSample && root.mappingValid
         sourceComponent: ShaderEffect {
-            vertexShader: Qt.resolvedUrl("shaders/liquid_dialog.vert.qsb")
-            fragmentShader: Qt.resolvedUrl("shaders/liquid_dialog.frag.qsb")
+            vertexShader: Qt.resolvedUrl(root.popoverShape ? "shaders/liquid_popover.vert.qsb" : "shaders/liquid_dialog.vert.qsb")
+            fragmentShader: Qt.resolvedUrl(root.popoverShape ? "shaders/liquid_popover.frag.qsb" : "shaders/liquid_dialog.frag.qsb")
             property var source: root.backdrop.texture
             property vector2d surfaceSize: Qt.vector2d(root.width, root.height)
             property vector2d sampleOrigin: root.sampleOrigin
@@ -111,6 +122,12 @@ Item {
             property real edgeWidth: 18
             property real diffuseStrength: 0
             property real materialOpacity: root.materialOpacity
+            property real arrowHeight: root.arrowHeight
+            property real arrowWidth: root.arrowWidth
+            property real arrowX: root.arrowX
+            property real arrowOnBottom: root.arrowOnBottom ? 1 : 0
+            property real highlightStrength: root.highlightStrength
+            property vector2d lightDirection: root.lightDirection
         }
     }
 }

@@ -8,9 +8,9 @@ import "../foundation" as Foundation
 // 用法按四步取值，顺序固定：
 //   1) 材质  ：默认液态（悬浮在内容之上、采样背景折射）。
 //              嵌在内容之内的按钮设 materialForm: true 切换实色。
-//   2) 大小  ：按所在位置设 implicitHeight——
+//   2) 大小  ：工具栏设 toolbarAction: true，尺寸跟随 LiquidStyle；其他位置设 implicitHeight——
 //              正文文字旁行内按钮暂用 20 / 普通非液态 Dialog 底栏 24 /
-//              工具栏 26（图标按钮）/ 内容区独立操作 28 /
+//              工具栏 28（图标按钮）/ 内容区独立操作 28 /
 //              液态 Dialog 的实色底部按钮 30 / 浮层 28。
 //   3) 圆角  ：液态恒为胶囊，不要设置 cornerRadius。
 //              实色 28、30 也是胶囊；实色 26、24、20、18 必须显式 cornerRadius: 6。
@@ -22,6 +22,7 @@ import "../foundation" as Foundation
 //              覆盖 textColor/accentColor/surfaceColor 仅用于特殊场景，需在调用处注释原因。
 //
 // 常用属性：
+//   toolbarAction 工具栏规格：共享高度与图标大小；配合 iconOnly 使用方形按钮
 //   materialForm  实色开关（见上）
 //   secondary     次级样式（弱化底色）
 //   destructive   危险操作（红字）
@@ -44,12 +45,21 @@ Button {
     property real shadowOpacity: LiquidStyle.shadowProfile(shadowLevel).opacity
     property bool adaptiveGlass: false
     property bool convexLens: !adaptiveGlass
-    property real cornerRadius: materialForm && Foundation.AppTheme.compactDesign && height < 28
-        ? 6 : height / 2
+    // 液态按钮恒为药丸；仅实色紧凑按钮使用 6px 小圆角
+    property real cornerRadius: stacked ? height / 2 : !materialForm ? height / 2
+        : (Foundation.AppTheme.compactDesign && height < 28 ? 6 : height / 2)
     property bool iconOnly: false
+    property bool hasMenu: false
+    readonly property real _menuChevronSize: 10
+    readonly property real _menuChevronSpacing: root.iconName.length ? 2 : 4
+    property bool toolbarAction: false
+    property bool stacked: false          // 图标在上、文字在下
+    property string stackedText: ""
+    property real stackedIconSize: 14
+    property real stackedTextSize: 10
     property string iconName: ""
     property bool iconFilled: false
-    property real iconSize: 16
+    property real iconSize: toolbarAction ? LiquidStyle.toolbarIconSize : 16
     // 主操作（highlighted/checked）在强调色底上用白字，符合 macOS 惯例
     property color textColor: !enabled ? Foundation.AppTheme.disabledText
         : destructive ? Foundation.AppTheme.destructive
@@ -60,6 +70,7 @@ Button {
     property color iconColor: textColor
     property color surfaceColor: Foundation.AppTheme.compactDesign ? Foundation.AppTheme.controlBackground
         : root.darkAppearance ? "#20252f" : "#ffffff"
+    property real fillOpacity: LiquidStyle.controlFillOpacity
     property color accentColor: Foundation.AppTheme.accent
     property color focusRingColor: Foundation.AppTheme.focusRing
     property bool keyboardFocusOnly: false
@@ -69,7 +80,8 @@ Button {
     readonly property real opticalMagnification: buttonGlass.magnification
     readonly property real opticalReflection: buttonGlass.reflectionStrength
     hoverEnabled: true
-    implicitHeight: Foundation.AppTheme.compactDesign ? 28 : 36
+    implicitHeight: stacked ? 38 : (toolbarAction || !materialForm) ? LiquidStyle.toolbarButtonHeight
+        : Foundation.AppTheme.compactDesign ? 28 : 36
     font.weight: Font.Medium
     Binding {
         target: root; property: "font.pixelSize"
@@ -78,43 +90,96 @@ Button {
     }
     Binding {
         target: root; property: "topPadding"
-        value: 4; when: Foundation.AppTheme.compactDesign
+        value: root.stacked ? 0 : 4; when: Foundation.AppTheme.compactDesign
         restoreMode: Binding.RestoreBindingOrValue
     }
     Binding {
         target: root; property: "bottomPadding"
-        value: 4; when: Foundation.AppTheme.compactDesign
+        value: root.stacked ? 0 : 4; when: Foundation.AppTheme.compactDesign
         restoreMode: Binding.RestoreBindingOrValue
     }
-    implicitWidth: iconOnly ? implicitHeight : Math.max(76, contentItem.implicitWidth + leftPadding + rightPadding)
-    leftPadding: iconOnly ? 0 : Foundation.AppTheme.compactDesign ? 12 : 14
-    rightPadding: iconOnly ? 0 : Foundation.AppTheme.compactDesign ? 12 : 14
+    implicitWidth: stacked ? Math.max(56, stackedTextItem.implicitWidth + 22)
+        : iconOnly ? (hasMenu ? implicitHeight + 10 : implicitHeight)
+        : Math.max(toolbarAction ? 2 * LiquidStyle.toolbarButtonHeight : 76,
+            contentItem.implicitWidth + leftPadding + rightPadding)
+    leftPadding: stacked ? 0 : iconOnly ? 0 : Foundation.AppTheme.compactDesign ? 12 : 14
+    rightPadding: stacked ? 0 : iconOnly ? 0 : Foundation.AppTheme.compactDesign ? 12 : 14
     scale: Foundation.AppTheme.compactDesign || adaptiveGlass ? 1 : materialForm ? (down ? .98 : 1) : hovered ? 1.03 : 1
     Behavior on scale { NumberAnimation { duration: root.reduceMotion ? 0 : Foundation.AppTheme.motionFast; easing.type: Easing.OutCubic } }
     // 禁用靠文字色表达，不整块降透明度
     opacity: 1
     contentItem: Item {
-        implicitWidth: root.iconName.length ? root.iconSize : caption.implicitWidth
-        implicitHeight: Math.max(caption.implicitHeight, root.iconName.length ? root.iconSize : 0)
-        Label {
-            id: caption
-            anchors.fill: parent
-            visible: !root.iconName.length
-            text: root.text
-            font: root.font
-            color: root.textColor
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-            elide: root.iconOnly ? Text.ElideNone : Text.ElideRight
-        }
-        VectorIcon {
+        id: buttonContent
+        readonly property real chevronExtra: root.hasMenu ? (root._menuChevronSpacing + root._menuChevronSize) : 0
+        implicitWidth: (root.iconName.length ? root.iconSize : caption.implicitWidth) + chevronExtra
+        implicitHeight: Math.max(caption.implicitHeight, root.iconName.length ? root.iconSize : 0, root.hasMenu ? root._menuChevronSize : 0)
+        Row {
             anchors.centerIn: parent
-            visible: root.iconName.length > 0
-            filled: root.iconFilled
-            name: root.iconName
-            size: root.iconSize
-            color: root.iconColor
+            spacing: root._menuChevronSpacing
+            Label {
+                id: caption
+                anchors.verticalCenter: parent.verticalCenter
+                visible: !root.iconName.length
+                width: visible ? Math.min(implicitWidth, Math.max(0, buttonContent.width - buttonContent.chevronExtra)) : 0
+                text: root.text
+                font: root.font
+                color: root.textColor
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                elide: root.iconOnly ? Text.ElideNone : Text.ElideRight
+                renderType: Foundation.AppTheme.textRenderType(caption)
+            }
+            VectorIcon {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: root.iconName.length > 0
+                filled: root.iconFilled
+                name: root.iconName
+                size: root.iconSize
+                color: root.iconColor
+            }
+            VectorIcon {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: root.hasMenu
+                name: "chevron_down"
+                size: root._menuChevronSize
+                color: root.iconName.length > 0 ? root.iconColor : root.textColor
+                opacity: root.enabled ? 0.72 : 1
+            }
         }
+    }
+    property Item _stackedContent: Item {
+        visible: root.stacked
+        implicitWidth: stackedColumn.implicitWidth
+        implicitHeight: stackedColumn.implicitHeight
+        Column {
+            id: stackedColumn
+            anchors.centerIn: parent
+            spacing: 0
+            topPadding: 7
+            bottomPadding: 7
+            VectorIcon {
+                anchors.horizontalCenter: parent.horizontalCenter
+                name: root.iconName
+                size: root.stackedIconSize
+                color: root.iconColor
+            }
+            Text {
+                id: stackedTextItem
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: root.stackedText
+                color: root.iconColor
+                font.pixelSize: root.stackedTextSize
+                height: root.stackedTextSize
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                elide: Text.ElideNone
+            }
+        }
+    }
+    Binding {
+        target: root; property: "contentItem"
+        value: root._stackedContent; when: root.stacked
+        restoreMode: Binding.RestoreBindingOrValue
     }
     background: Item {
         // Independent sibling behind the glass, never part of its material.
@@ -170,7 +235,7 @@ Button {
         reflectionStrength: root.adaptiveGlass ? .12 : root.hovered ? root._intensity.hoverReflection : root._intensity.reflection
         Behavior on reflectionStrength { NumberAnimation { duration: root.reduceMotion ? 0 : Foundation.AppTheme.motionFast } }
         tintColor: root.highlighted || root.checked ? root.accentColor : root.darkAppearance ? LiquidStyle.controlFillCenterDark : LiquidStyle.controlFillCenter
-        tintStrength: root.highlighted || root.checked ? 0.24 : LiquidStyle.controlFillOpacity
+        tintStrength: root.highlighted || root.checked ? 0.24 : root.fillOpacity
         Behavior on tintStrength {
             NumberAnimation { duration: root.reduceMotion ? 0 : Foundation.AppTheme.motionFast }
         }

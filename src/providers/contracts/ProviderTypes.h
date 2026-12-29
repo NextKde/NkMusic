@@ -37,6 +37,7 @@ struct MediaItem {
     QString creator;
     QUrl artwork;
     qint64 durationMs = 0;
+    int partCount = 1;
 };
 struct PageRequest { QString cursor; int limit = 20; };
 template<class T> struct Page { QList<T> items; QString nextCursor; };

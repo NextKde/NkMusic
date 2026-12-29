@@ -8,6 +8,9 @@ Item {
     required property var backend
     property real bottomContentInset: 100
     signal signInRequested()
+    signal saveToPlaylistRequested(string section, int row)
+    signal partsRequested(string source, int row)
+    signal contextMenuRequested(Item anchor, real localX, real localY, var spec)
     readonly property var discovery: backend.discovery
     readonly property var emptyFeed: ({ items: [], loading: false, error: "", more: false, loaded: false })
     function refreshIfVisible() { if (visible) discovery.ensureLoaded() }
@@ -35,6 +38,14 @@ Item {
                     onRetryRequested: page.discovery.retry(modelData)
                     onMoreRequested: page.discovery.loadMore(modelData)
                     onPlayRequested: row => page.discovery.play(modelData, row)
+                    onEnqueueRequested: row => page.discovery.enqueue(modelData, row)
+                    onEnqueueAllRequested: page.discovery.enqueueSection(modelData)
+                    onSaveToPlaylistRequested: row => page.saveToPlaylistRequested(modelData, row)
+                    onPartsRequested: row => page.partsRequested("bilibiliDiscovery:" + modelData, row)
+                    onContextMenuRequested: (anchor, localX, localY, spec) => {
+                        spec.source = "bilibiliDiscovery:" + modelData
+                        page.contextMenuRequested(anchor, localX, localY, spec)
+                    }
                     onSignInRequested: page.signInRequested()
                 }
             }

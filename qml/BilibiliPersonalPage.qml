@@ -8,6 +8,9 @@ Item {
     required property var backend
     property real bottomContentInset: 0
     signal signInRequested()
+    signal saveToPlaylistRequested(int row)
+    signal partsRequested(int row)
+    signal contextMenuRequested(Item anchor, real localX, real localY, var spec)
     readonly property var account: backend.account
     readonly property var library: backend.library
     readonly property bool folderOpen: library.folderTitle.length > 0
@@ -34,9 +37,21 @@ Item {
                 MusicActionButton { text: Language.text("Account", "账号"); onClicked: page.signInRequested() }
             }
             RowLayout {
+                Layout.fillWidth: true
                 MusicActionButton { text: Language.text("Favorites folders", "收藏夹"); checked: !page.library.showingHistory; onClicked: page.library.reload(); enabled: !page.library.busy }
                 MusicActionButton { text: Language.text("Account history", "账号历史"); checked: page.library.showingHistory; onClicked: page.library.showHistory(); enabled: !page.library.busy }
                 MusicActionButton { visible: page.folderOpen; text: Language.text("Back", "返回"); onClicked: page.library.back() }
+                Item { Layout.fillWidth: true }
+                MusicActionButton {
+                    visible: (page.library.showingHistory || page.folderOpen) && page.rows.length > 0
+                    iconName: "mediaPlay"; text: Language.text("Play all", "播放全部")
+                    onClicked: page.library.playAll()
+                }
+                MusicActionButton {
+                    visible: (page.library.showingHistory || page.folderOpen) && page.rows.length > 0
+                    iconName: "plus"; text: Language.text("Add all to queue", "全部加入队列")
+                    onClicked: page.library.enqueueAll()
+                }
             }
             Label { Layout.fillWidth: true; color: AppTheme.text; font.pixelSize: 20; textFormat: Text.PlainText; text: page.library.showingHistory ? Language.text("Recent account videos", "账号最近视频") : page.folderOpen ? page.library.folderTitle : Language.text("Favorites folders", "收藏夹") }
             Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: AppTheme.mutedText; text: Language.text("Read-only Bilibili account data, separate from local recent plays. Deleted or unsupported entries may be omitted; playback remains subject to Bilibili permissions.", "来自哔哩哔哩的只读账号资料，与本地最近播放分开。已删除或不支持的条目可能省略，可播放范围仍受来源权限限制。") }
@@ -57,17 +72,73 @@ Item {
             }
             ColumnLayout {
                 Layout.fillWidth: true; visible: page.library.showingHistory || page.folderOpen
-                Repeater { model: page.rows; delegate: AbstractButton {
+                Repeater { model: page.rows; delegate: Item {
+                    id: row
                     required property var modelData; required property int index
-                    Layout.fillWidth: true; implicitHeight: 58; hoverEnabled: true
+                    Layout.fillWidth: true; implicitHeight: 58
+                    activeFocusOnTab: true
+                    Accessible.role: Accessible.Button
                     Accessible.name: Language.text("Play ", "播放 ") + (modelData.title || "")
-                    onClicked: page.library.play(index)
-                    background: Rectangle { radius: 8; color: parent.hovered ? MusicColors.hoverFill : "transparent"; border.width: parent.visualFocus ? 1 : 0; border.color: MusicColors.focus }
-                    contentItem: RowLayout { spacing: 12
-                        Artwork { source: modelData.artwork || ""; title: modelData.title || ""; radius: 5; Layout.preferredWidth: 48; Layout.preferredHeight: 36 }
-                        ColumnLayout { Layout.fillWidth: true
-                            Label { text: modelData.title || ""; textFormat: Text.PlainText; color: AppTheme.text; elide: Text.ElideRight; Layout.fillWidth: true }
-                            Label { text: modelData.artist || ""; textFormat: Text.PlainText; color: AppTheme.mutedText; font.pixelSize: 11; elide: Text.ElideRight; Layout.fillWidth: true }
+                    Keys.onReturnPressed: page.library.play(row.index)
+                    Keys.onSpacePressed: page.library.play(row.index)
+                    HoverHandler { id: rowHover }
+                    Rectangle {
+                        anchors.fill: parent; radius: 8
+                        color: rowHover.hovered ? MusicColors.hoverFill : "transparent"
+                        border.width: row.activeFocus ? 1 : 0; border.color: MusicColors.focus
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        acceptedButtons: Qt.LeftButton
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: page.library.play(row.index)
+                    }
+                    TapHandler {
+                        acceptedButtons: Qt.RightButton
+                        onTapped: eventPoint => page.contextMenuRequested(row, eventPoint.position.x, eventPoint.position.y, {
+                            source: "bilibiliLibrary",
+                            row: row.index,
+                            trackId: -1,
+                            playlistId: -1,
+                            title: row.modelData.title || "",
+                            artist: row.modelData.artist || ""
+                        })
+                    }
+                    RowLayout {
+                        anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 10; spacing: 10
+                        Artwork { source: row.modelData.artwork || ""; title: row.modelData.title || ""; radius: 5; Layout.preferredWidth: 48; Layout.preferredHeight: 36 }
+                        ColumnLayout { Layout.fillWidth: true; spacing: 2
+                            RowLayout {
+                                Layout.fillWidth: true; spacing: 6
+                                Label { text: row.modelData.title || ""; textFormat: Text.PlainText; color: AppTheme.text; elide: Text.ElideRight; Layout.fillWidth: true }
+                                Rectangle {
+                                    visible: Number(row.modelData.partCount || 1) > 1
+                                    implicitHeight: 16; implicitWidth: bpLabel.implicitWidth + 8; radius: 8
+                                    color: AppTheme.withAlpha(MusicColors.sidebarAccent, 0.14)
+                                    Label {
+                                        id: bpLabel
+                                        anchors.centerIn: parent
+                                        text: Number(row.modelData.partCount || 1) + "P"
+                                        color: MusicColors.sidebarAccent; font.pixelSize: 10; font.weight: Font.DemiBold
+                                    }
+                                }
+                            }
+                            Label { text: row.modelData.artist || ""; textFormat: Text.PlainText; color: AppTheme.mutedText; font.pixelSize: 11; elide: Text.ElideRight; Layout.fillWidth: true }
+                        }
+                        MusicActionButton {
+                            iconOnly: true; iconName: "list_number"; implicitWidth: 28; implicitHeight: 28
+                            Accessible.name: Language.text("Parts & collection", "分 P / 合集"); hint: Accessible.name
+                            onClicked: page.partsRequested(row.index)
+                        }
+                        MusicActionButton {
+                            iconOnly: true; iconName: "plus"; implicitWidth: 28; implicitHeight: 28
+                            Accessible.name: Language.text("Add to queue", "加入队列"); hint: Accessible.name
+                            onClicked: page.library.enqueue(row.index)
+                        }
+                        MusicActionButton {
+                            iconOnly: true; iconName: "playlist"; implicitWidth: 28; implicitHeight: 28
+                            Accessible.name: Language.text("Save to local playlist", "保存到本机歌单"); hint: Accessible.name
+                            onClicked: page.saveToPlaylistRequested(row.index)
                         }
                         VectorIcon { name: "mediaPlay"; filled: true; size: 15; color: MusicColors.sidebarAccent }
                     }

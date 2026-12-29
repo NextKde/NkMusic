@@ -9,6 +9,7 @@ Item {
     property alias filterText: search.text
     signal backRequested()
     signal saveToPlaylistRequested(int row)
+    signal contextMenuRequested(Item anchor, real localX, real localY, var spec)
     readonly property var reviewList: music.artistAlbumsVisible ? artistAlbums : songs.reviewList
     property string displayedAlbumId: ""
     Connections {
@@ -33,6 +34,7 @@ Item {
         showHeading: false; albumView: true; bottomContentInset: page.bottomContentInset
         emptyMessage: page.music.albumLoading ? (page.artistView ? qsTr("Loading popular songs…") : page.playlistView ? qsTr("Loading playlist…") : qsTr("Loading album…")) : page.music.albumError || (search.text.length ? qsTr("No matching songs") : qsTr("No songs available"))
         onSaveToPlaylistRequested: row => page.saveToPlaylistRequested(row)
+        onContextMenuRequested: (anchor, localX, localY, spec) => page.contextMenuRequested(anchor, localX, localY, spec)
         visible: !page.music.artistAlbumsVisible
         headerContent: detailHeader
     }
@@ -78,7 +80,7 @@ Item {
         }
     // The fixed toolbar is the only page overlay glass; its source is the real
     // scrolling list/header sibling, never a second catalogue or the toolbar.
-    LiquidBackdrop { id: toolbarBackdrop; sourceItem: albumScrollScene; registerAsDefault: false; blur: .15 }
+    LiquidBackdrop { id: toolbarBackdrop; sourceItem: albumScrollScene; registerAsDefault: false; active: page.visible; resolutionScale: 0.5; maximumTextureSize: 1024; blur: .15 }
     Item {
         width: parent.width; height: 48
         LiquidSurface { anchors.fill: parent; radius: 0; backdrop: toolbarBackdrop; tintColor: AppTheme.dark ? "#1c1c1e" : "#ffffff"; tintStrength: .84; readability: 0; blurStrength: 0; refractionStrength: 2; reflectionStrength: .2 }

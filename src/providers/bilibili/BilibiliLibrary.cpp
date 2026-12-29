@@ -77,7 +77,7 @@ Result<Page<LibraryEntry>> BilibiliLibrary::decodeFolder(const SourceScope &scop
         const auto row = v.toObject(); const auto bv = row.value("bvid").toString();
         if (!validBv(bv) || row.value("type").toInt() != 2) continue;
         result.items.append(MediaItem{{scope, bv, {}}, row.value("title").toString(), row.value("upper").toObject().value("name").toString(),
-            artwork(row.value("cover").toString()), row.value("duration").toVariant().toLongLong() * 1000});
+            artwork(row.value("cover").toString()), row.value("duration").toVariant().toLongLong() * 1000, qMax(1, row.value("page").toInt(1))});
     }
     return result;
 }
@@ -92,7 +92,7 @@ Result<Page<LibraryEntry>> BilibiliLibrary::decodeHistory(const SourceScope &sco
         if (!validBv(bv) || history.value("business").toString() != "archive") continue;
         const auto cid = history.value("cid").toVariant().toLongLong();
         result.items.append(MediaItem{{scope, bv, cid > 0 ? QString::number(cid) : QString{}}, row.value("title").toString(),
-            row.value("author_name").toString(), artwork(row.value("cover").toString()), row.value("duration").toVariant().toLongLong() * 1000});
+            row.value("author_name").toString(), artwork(row.value("cover").toString()), row.value("duration").toVariant().toLongLong() * 1000, qMax(1, row.value("videos").toInt(1))});
     }
     const auto cursor = data.value("cursor").toObject();
     if (!raw.isEmpty() && cursor.value("max").toVariant().toLongLong() > 0 && cursor.value("view_at").toVariant().toLongLong() > 0) {

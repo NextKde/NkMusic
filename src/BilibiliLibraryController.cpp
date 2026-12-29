@@ -4,7 +4,7 @@ namespace {
 QVariantList mediaRows(const QList<MediaItem> &items) {
     QVariantList rows;
     for (const auto &item : items) rows.append(QVariantMap{{"title", item.title}, {"artist", item.creator},
-        {"artwork", item.artwork}, {"providerId", item.id.item}, {"durationMs", item.durationMs}});
+        {"artwork", item.artwork}, {"providerId", item.id.item}, {"durationMs", item.durationMs}, {"partCount", item.partCount}});
     return rows;
 }
 }
@@ -77,10 +77,45 @@ void BilibiliLibraryController::fetch(bool more) {
 }
 void BilibiliLibraryController::loadMore() { if (m_account.authenticated() && !m_busy && !m_next.isEmpty()) fetch(true); }
 void BilibiliLibraryController::back() { ++m_epoch; delete m_request; m_request = nullptr; m_busy = false; m_historyMode = false; m_folderId.clear(); m_folderTitle.clear(); m_next.clear(); m_error.clear(); emit changed(); }
-void BilibiliLibraryController::play(int row) {
+std::optional<MediaItem> BilibiliLibraryController::itemAt(int row) const {
     const auto &list = m_historyMode ? m_history : m_items;
-    if (!m_account.authenticated() || row < 0 || row >= list.size() || list[row].id.scope != m_account.scope()) return;
+    if (!m_account.authenticated() || row < 0 || row >= list.size() || list[row].id.scope != m_account.scope()) return std::nullopt;
     // Keep private library identities private. Explicit playback is a public
     // BV/cid identity, resolved using the current Bili session, never persisted cookies.
-    auto item = list[row]; item.id.scope.account.clear(); emit selected(item);
+    auto item = list[row];
+    item.id.scope.account.clear();
+    return item;
+}
+void BilibiliLibraryController::play(int row) {
+    const auto &list = m_historyMode ? m_history : m_items;
+    if (!m_account.authenticated() || row < 0 || row >= list.size()) return;
+    QList<MediaItem> copies;
+    copies.reserve(list.size());
+    int startIndex = -1;
+    for (int i = 0; i < list.size(); ++i) {
+        if (list[i].id.scope != m_account.scope()) continue;
+        if (i == row) startIndex = int(copies.size());
+        auto copy = list[i];
+        copy.id.scope.account.clear();
+        copies.append(copy);
+    }
+    if (startIndex >= 0 && !copies.isEmpty()) emit tracksSelected(copies, startIndex);
+}
+void BilibiliLibraryController::playAll() { play(0); }
+void BilibiliLibraryController::enqueue(int row) {
+    const auto item = itemAt(row);
+    if (item) emit enqueued(*item);
+}
+void BilibiliLibraryController::enqueueAll() {
+    if (!m_account.authenticated()) return;
+    const auto &list = m_historyMode ? m_history : m_items;
+    QList<MediaItem> copies;
+    copies.reserve(list.size());
+    for (const auto &item : list) {
+        if (item.id.scope != m_account.scope()) continue;
+        auto copy = item;
+        copy.id.scope.account.clear();
+        copies.append(copy);
+    }
+    if (!copies.isEmpty()) emit allEnqueued(copies);
 }
