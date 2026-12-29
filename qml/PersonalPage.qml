@@ -123,7 +123,7 @@ Item {
                 visible: !page.songs
                 columns: Math.max(2, Math.floor(width / 170)); columnSpacing: 16; rowSpacing: 18
                 Repeater {
-                    model: page.songs ? [] : page.rows
+                    model: (page.visible && !page.songs) ? page.rows : []
                     delegate: AlbumTile {
                         required property var modelData
                         required property int index
@@ -153,7 +153,7 @@ Item {
                     Item { Layout.fillWidth: true }
                 }
                 Repeater {
-                    model: page.songs ? page.rows : []
+                    model: (page.visible && page.songs) ? page.rows : []
                     delegate: Item {
                         id: personalRow
                         required property var modelData

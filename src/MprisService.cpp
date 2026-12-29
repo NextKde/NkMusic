@@ -63,7 +63,7 @@ public:
 
 public slots:
     void Raise() { m_controller->requestRaise(); }
-    void Quit() { QCoreApplication::quit(); }
+    void Quit() { QMetaObject::invokeMethod(m_controller, &MusicController::requestQuit, Qt::QueuedConnection); }
 
 private:
     MusicController *m_controller;

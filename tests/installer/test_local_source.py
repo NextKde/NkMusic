@@ -41,7 +41,7 @@ class LocalSourceInstall(unittest.TestCase):
         shutil.copyfile(Path(__file__).resolve().parents[2]/'tools/vendor_components.py', self.source/'tools/vendor_components.py')
         files = {
             'src/main.cpp': '// fixture\n',
-            'providers/runtime/helper.js': '// fixture\n',
+            'src/providers/netease/NeteaseClient.cpp': '// fixture\n',
             'data/kmusic.desktop': '[Desktop Entry]\nExec=kmusic %U\n',
             'data/kmusic.svg': '<svg/>',
             'CMakeLists.txt': '''cmake_minimum_required(VERSION 3.21)
@@ -166,7 +166,7 @@ install(FILES data/kmusic.svg DESTINATION share/icons/hicolor/scalable/apps)
     def test_dirty_source_and_missing_provider_fail(self):
         (self.source/'src/main.cpp').write_text('// uncommitted\n')
         self.assertEqual(self.install()[0], 21)
-        (self.source/'providers/runtime/helper.js').unlink()
+        (self.source/'src/providers/netease/NeteaseClient.cpp').unlink()
         self.assertEqual(self.install()[0], 21)
         self.assertFalse(self.root.exists())
 
@@ -192,7 +192,7 @@ install(FILES data/kmusic.svg DESTINATION share/icons/hicolor/scalable/apps)
         self.assertEqual(self.install()[0], 21)
 
     def test_committed_incomplete_source_is_rejected(self):
-        (self.source/'providers/runtime/helper.js').unlink()
+        (self.source/'src/providers/netease/NeteaseClient.cpp').unlink()
         self.commit()
         self.assertEqual(self.install()[0], 21)
         self.assertFalse(self.root.exists())

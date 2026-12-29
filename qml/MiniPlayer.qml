@@ -160,6 +160,10 @@ ApplicationWindow {
     maximumHeight: targetHeight
 
     onClosing: close => {
+        if (mainWindow && mainWindow.quitting) {
+            close.accepted = true
+            return
+        }
         close.accepted = false
         miniWindow.visible = false
         miniWindow.restoreMainRequested()

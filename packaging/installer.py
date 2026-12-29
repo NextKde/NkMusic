@@ -62,11 +62,11 @@ def dependencies(work):
         match = re.search(r'(\d+)\.(\d+)(?:\.(\d+))?', value)
         if not match or tuple(int(x or 0) for x in match.groups()) < tuple(map(int, required.split('.'))):
             add(tool, '>=' + required, value.splitlines()[0] if value else 'unknown')
-    version('cmake', '3.21.0', ['--version']); version('node', '22.19.0', ['--version'])
+    version('cmake', '3.21.0', ['--version'])
     for tool in ['git', 'pkg-config', 'c++', 'make', 'gst-inspect-1.0']:
         if not shutil.which(tool): add(tool, 'present')
     if shutil.which('pkg-config'):
-        for name, minimum in [('gstreamer-1.0','1.0'), ('gstreamer-audio-1.0','1.0'), ('gstreamer-pbutils-1.0','1.0'), ('taglib','1.12'), ('libqrencode','0')]:
+        for name, minimum in [('gstreamer-1.0','1.0'), ('gstreamer-audio-1.0','1.0'), ('gstreamer-pbutils-1.0','1.0'), ('taglib','1.12'), ('libqrencode','0'), ('openssl','3.0'), ('zlib','1.2')]:
             p = subprocess.run(['pkg-config','--modversion',name], capture_output=True, text=True)
             value = p.stdout.strip() if p.returncode == 0 else None
             if value is None or subprocess.run(['pkg-config','--atleast-version='+minimum,name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode:
@@ -122,7 +122,7 @@ def validate_local_source(source):
     top = run(['git','-C',str(source),'rev-parse','--show-toplevel'], code='INTEGRITY_FAILED')
     if pathlib.Path(top).resolve() != source:
         fail('INVALID_ARGUMENT','--source-dir must point to the repository root.')
-    for name in ['CMakeLists.txt', 'src/main.cpp', 'providers/runtime/helper.js', 'data/kmusic.desktop']:
+    for name in ['CMakeLists.txt', 'src/main.cpp', 'src/providers/netease/NeteaseClient.cpp', 'data/kmusic.desktop']:
         if not (source/name).is_file():
             fail('INTEGRITY_FAILED','Required local source file is missing.', path=name)
     revision = run(['git','-C',str(source),'rev-parse','HEAD'], code='INTEGRITY_FAILED')

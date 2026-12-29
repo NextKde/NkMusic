@@ -108,8 +108,10 @@ Popup {
                 id: sceneBackdrop
                 sourceItem: menu.sourceItem
                 registerAsDefault: false
-                active: menu.visible && !AppTheme.reduceTransparency
-                blur: 0.85
+                active: menu.visible && !AppTheme.reduceTransparency && GraphicsInfo.api !== GraphicsInfo.Software
+                resolutionScale: 0.25
+                maximumTextureSize: 512
+                blur: available ? 0.85 : 0
             }
         }
         Rectangle {

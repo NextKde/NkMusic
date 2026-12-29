@@ -108,7 +108,7 @@ ColumnLayout {
                 Layout.fillWidth: true; columns: Math.max(2, Math.floor(width / 170)); columnSpacing: 18; rowSpacing: 22
                 Repeater {
                     id: groupTiles
-                    model: page.section === "artists" ? page.music.artists : page.music.albums
+                    model: (page.visible && (page.section === "albums" || page.section === "artists")) ? (page.section === "artists" ? page.music.artists : page.music.albums) : []
                     delegate: AlbumTile {
                         required property var modelData
                         Layout.fillWidth: true; Layout.preferredWidth: 155; Layout.preferredHeight: width + 44

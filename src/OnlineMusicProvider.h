@@ -1,14 +1,13 @@
 #pragma once
 #include "MusicTypes.h"
+#include "netease/NeteaseClient.h"
 #include <QObject>
-#include <QProcess>
 #include <QJsonObject>
 #include <QHash>
-#include <QTimer>
 #include <QUrl>
 #include <functional>
 
-// Native adapter to the attributed SPlayer Next NetEase helper. The QML layer
+// Native adapter over KMusic's clean-room C++ NetEase client. The QML layer
 // sees metadata and states; credentials and transient URLs stay in adapters.
 class OnlineMusicProvider final : public QObject {
     Q_OBJECT
@@ -68,18 +67,11 @@ signals:
     void albumTracksReady(const QString &albumId, const QList<TrackRecord> &tracks, const QString &error, const QVariantMap &album);
 private:
     void request(const QString &action, const QJsonObject &params, Callback callback);
-    void readOutput();
-    void failPending(const QString &message);
     void setSearching(bool searching);
     void setError(const QString &message);
-    QProcess m_process;
-    QTimer m_idleTimer;
-    bool m_idleStopping = false;
-    QByteArray m_buffer;
-    QHash<qint64, Callback> m_pending;
+    MusicProviders::Netease::NeteaseClient m_client;
     QString m_errorMessage;
-    QString m_sessionCookie; // private memory only, used to rehydrate a restarted helper
-    qint64 m_sequence = 0;
+    QString m_sessionCookie; // private memory only
     quint64 m_generation = 0;
     quint64 m_resolveGeneration = 0;
     quint64 m_lyricGeneration = 0;

@@ -31,18 +31,9 @@ ApplicationWindow {
         { id: "about", icon: "info_circle", iconFilled: "info_circle_fill", label: Language.text("About", "关于") }
     ]
 
-    readonly property int activePaneHeight: {
-        switch (activeTab) {
-        case 0: return appearancePane.implicitHeight
-        case 1: return playbackPane.implicitHeight
-        case 2: return lyricsPane.implicitHeight
-        case 3: return storagePane.implicitHeight
-        case 4: return aboutPane.implicitHeight
-        default: return appearancePane.implicitHeight
-        }
-    }
-    readonly property int maxWindowHeight: Math.max(420, Math.min(660, (Screen.height > 0 ? Screen.height : 900) - 80))
-    readonly property int targetHeight: Math.max(300, Math.min(maxWindowHeight, Math.ceil(macToolbar.implicitHeight + activePaneHeight)))
+    readonly property int defaultHeight: Math.max(420, Math.min(560, (Screen.height > 0 ? Screen.height : 900) - 80))
+
+    onActiveTabChanged: if (contentScroll.contentItem) contentScroll.contentItem.contentY = 0
 
     function open() {
         music.refreshAudioCache()
@@ -50,9 +41,9 @@ ApplicationWindow {
             const screenX = Screen.virtualX !== undefined ? Screen.virtualX : 0
             const screenY = Screen.virtualY !== undefined ? Screen.virtualY : 0
             const maxX = screenX + Math.max(0, Screen.width - width)
-            const maxY = screenY + Math.max(0, Screen.height - targetHeight)
+            const maxY = screenY + Math.max(0, Screen.height - height)
             const centeredX = Math.round(parentWindow.x + (parentWindow.width - width) / 2)
-            const centeredY = Math.round(parentWindow.y + (parentWindow.height - targetHeight) / 2)
+            const centeredY = Math.round(parentWindow.y + (parentWindow.height - height) / 2)
             x = Math.max(screenX, Math.min(maxX, centeredX))
             y = Math.max(screenY, Math.min(maxY, centeredY))
         }
@@ -73,17 +64,16 @@ ApplicationWindow {
     font.family: "Inter"
     font.pixelSize: 13
     width: 560
-    height: targetHeight
+    height: defaultHeight
     minimumWidth: 500
-    minimumHeight: 320
+    minimumHeight: 420
     color: canvasBg
 
-    Behavior on height {
-        enabled: settingsWindow.visible && !AppTheme.reduceMotion
-        NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
-    }
-
     onClosing: close => {
+        if (parentWindow && parentWindow.quitting) {
+            close.accepted = true
+            return
+        }
         close.accepted = false
         visible = false
     }

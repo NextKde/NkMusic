@@ -1892,6 +1892,8 @@ void MusicController::openUri(const QString &uriOrPath)
 
 void MusicController::requestRaise() { emit raiseRequested(); }
 
+void MusicController::requestQuit() { emit quitRequested(); }
+
 void MusicController::clearError() { setError({}); }
 
 void MusicController::scanFinished()

@@ -57,14 +57,14 @@ Item {
         id: ambientScene
         anchors.fill: parent
         Rectangle { anchors.fill: parent; color: "#192432" }
-        Image { id: ambientCover; anchors.fill: parent; source: page.visible ? page.music.currentArtworkUrl : ""; asynchronous: true; sourceSize: Qt.size(256, 256); fillMode: Image.PreserveAspectCrop; visible: false }
+        Image { id: ambientCover; anchors.fill: parent; source: page.visible ? page.music.currentArtworkUrl : ""; asynchronous: true; cache: false; sourceSize: Qt.size(256, 256); fillMode: Image.PreserveAspectCrop; visible: false }
         MultiEffect { anchors.fill: parent; source: ambientCover; visible: page.visible && ambientCover.status === Image.Ready; blurEnabled: true; blurMax: 64; blur: 1; saturation: -.2; opacity: .50; autoPaddingEnabled: false }
         Rectangle { anchors.fill: parent; color: "#45111b2a" }
     }
-    LiquidBackdrop { id: ambientBackdrop; sourceItem: ambientScene; registerAsDefault: false; active: page.visible; resolutionScale: 0.5; maximumTextureSize: 1024 }
-    MusicActionButton { surfaceColor: "#33485f"; textColor: page.foreground;
+    LiquidBackdrop { id: ambientBackdrop; sourceItem: ambientScene; registerAsDefault: false; active: page.visible && GraphicsInfo.api !== GraphicsInfo.Software; resolutionScale: 0.5; maximumTextureSize: 1024; blur: 0 }
+    LiquidActionButton { surfaceColor: "#33485f"; textColor: page.foreground;
         x: 16; y: 16; implicitWidth: 34; implicitHeight: 34
-        materialForm: false; backdrop: ambientBackdrop
+        materialForm: false; shadowEnabled: false; backdrop: ambientBackdrop
         iconOnly: true; iconName: "close"; iconColor: page.foreground
         onClicked: page.closeRequested(); Accessible.name: Language.text("Close now playing", "关闭正在播放")
     }
@@ -209,7 +209,7 @@ Item {
                 id: upcoming
                 visible: page.presentationMode === 0
                 Layout.fillWidth: true; Layout.fillHeight: true; clip: true
-                model: page.music.queueModel
+                model: (page.visible && page.presentationMode === 0) ? page.music.queueModel : null
                 ScrollBar.vertical: ScrollBar {}
                 delegate: ItemDelegate {
                     id: queueRow
@@ -300,7 +300,7 @@ Item {
                     }
                     Repeater {
                         id: lyricRepeater
-                        model: page.music.lyrics
+                        model: page.visible ? page.music.lyrics : []
                         onItemAdded: Qt.callLater(lyricsView.followCurrent)
                         delegate: Item {
                             id: lyricLine
@@ -361,7 +361,7 @@ Item {
                                 spacing: 5
                                 scale: lyricLine.emphasis
                                 transformOrigin: page.centerLyrics ? Item.Center : Item.Left
-                                layer.enabled: lyricLine.softness > .001 && lyricLine.screenCenter > -lyricLine.height && lyricLine.screenCenter < lyricsView.height + lyricLine.height
+                                layer.enabled: page.visible && lyricLine.softness > .001 && lyricLine.screenCenter > -lyricLine.height && lyricLine.screenCenter < lyricsView.height + lyricLine.height
                                 layer.effect: MultiEffect {
                                     blurEnabled: true; blurMax: 16; blur: lyricLine.softness
                                 }

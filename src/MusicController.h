@@ -356,6 +356,7 @@ public:
     Q_INVOKABLE void cancelTranscode();
     Q_INVOKABLE void openUri(const QString &uriOrPath);
     Q_INVOKABLE void requestRaise();
+    Q_INVOKABLE void requestQuit();
     Q_INVOKABLE void clearError();
 
     SubsonicProvider *mediaServer() { return &m_mediaServer; }
@@ -421,6 +422,7 @@ signals:
     void transcodeChanged();
     void seeked(qlonglong positionMs);
     void raiseRequested();
+    void quitRequested();
     void userMessage(const QString &message);
     void trackDeleted(qlonglong trackId, const QString &trashPath);
 
