@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(KMusic VERSION 0.2.0 LANGUAGES CXX)
+project(KMusic VERSION 0.2.1 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 include(GNUInstallDirs)
@@ -35,6 +35,15 @@ target_compile_definitions(kmusic PRIVATE MUSIC_VERSION="${PROJECT_VERSION}")
 install(TARGETS kmusic RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES data/kmusic.desktop DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/applications)
 install(FILES data/kmusic.svg DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/icons/hicolor/scalable/apps)
+option(KMUSIC_FLATPAK "Install Flatpak application metadata" OFF)
+if(KMUSIC_FLATPAK)
+    target_compile_definitions(kmusic PRIVATE KMUSIC_FLATPAK)
+    string(TIMESTAMP KMUSIC_FLATPAK_BUILD_DATE "%Y-%m-%d" UTC)
+    configure_file(packaging/flatpak/org.nextkde.KMusic.metainfo.xml.in
+        org.nextkde.KMusic.metainfo.xml @ONLY)
+    install(FILES ${CMAKE_CURRENT_BINARY_DIR}/org.nextkde.KMusic.metainfo.xml
+        DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/metainfo)
+endif()
 
 # Ship the generated plain-JavaScript provider: distro Node may lack TypeScript.
 if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/providers/runtime/helper.js")
