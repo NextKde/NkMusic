@@ -28,6 +28,8 @@ qt_add_qml_module(kmusic URI NextKde.Music VERSION 1.0 RESOURCE_PREFIX /qt/qml
     RESOURCES qml/shaders/rounded_artwork.vert.qsb qml/shaders/rounded_artwork.frag.qsb)
 target_include_directories(kmusic PRIVATE src)
 target_link_libraries(kmusic PRIVATE kmusic_provider_core)
+include(vendor/nextkdeAppDemo/shared/platform/sidebar/KosSidebarBlur.cmake)
+kos_add_sidebar_blur(kmusic)
 target_link_libraries(kmusic PRIVATE Qt6Keychain::Qt6Keychain PkgConfig::MUSIC_QRENCODE Kos::Ui Kos::UiPlugin Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::QuickDialogs2 Qt6::Concurrent Qt6::DBus Qt6::Network Qt6::Sql PkgConfig::MUSIC_GSTREAMER PkgConfig::MUSIC_TAGLIB)
 target_compile_definitions(kmusic PRIVATE MUSIC_VERSION="${PROJECT_VERSION}")
 install(TARGETS kmusic RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
