@@ -88,7 +88,17 @@ class MusicController : public QObject {
     Q_PROPERTY(QVariantList lyrics READ lyrics NOTIFY lyricsChanged)
     Q_PROPERTY(int currentLyricIndex READ currentLyricIndex NOTIFY currentLyricChanged)
     Q_PROPERTY(QString currentLyric READ currentLyric NOTIFY currentLyricChanged)
+    Q_PROPERTY(QString currentLyricTranslation READ currentLyricTranslation NOTIFY currentLyricChanged)
     Q_PROPERTY(QString nextLyric READ nextLyric NOTIFY currentLyricChanged)
+    Q_PROPERTY(bool hasLyricTranslation READ hasLyricTranslation NOTIFY lyricsChanged)
+    Q_PROPERTY(bool hasLyricRomanization READ hasLyricRomanization NOTIFY lyricsChanged)
+    Q_PROPERTY(bool lyricsSynced READ lyricsSynced NOTIFY lyricsChanged)
+    Q_PROPERTY(QString lyricSourceLabel READ lyricSourceLabel NOTIFY lyricsChanged)
+    Q_PROPERTY(int lyricOffsetMs READ lyricOffsetMs WRITE setLyricOffsetMs NOTIFY lyricOffsetChanged)
+    Q_PROPERTY(bool autoMatchLyrics READ autoMatchLyrics WRITE setAutoMatchLyrics NOTIFY autoMatchLyricsChanged)
+    Q_PROPERTY(QVariantList lyricMatchCandidates READ lyricMatchCandidates NOTIFY lyricMatchChanged)
+    Q_PROPERTY(bool lyricMatchLoading READ lyricMatchLoading NOTIFY lyricMatchChanged)
+    Q_PROPERTY(QString lyricMatchError READ lyricMatchError NOTIFY lyricMatchChanged)
     Q_PROPERTY(bool lyricsLoading READ lyricsLoading NOTIFY lyricsLoadingChanged)
     Q_PROPERTY(QString lyricsError READ lyricsError NOTIFY lyricsErrorChanged)
 
@@ -219,7 +229,24 @@ public:
     QVariantList lyrics() const;
     int currentLyricIndex() const;
     QString currentLyric() const;
+    QString currentLyricTranslation() const;
     QString nextLyric() const;
+    bool hasLyricTranslation() const;
+    bool hasLyricRomanization() const;
+    bool lyricsSynced() const;
+    QString lyricSourceLabel() const;
+    int lyricOffsetMs() const;
+    void setLyricOffsetMs(int offsetMs);
+    bool autoMatchLyrics() const { return m_autoMatchLyrics; }
+    void setAutoMatchLyrics(bool enabled);
+    QVariantList lyricMatchCandidates() const { return m_lyricMatchCandidates; }
+    bool lyricMatchLoading() const { return m_lyricMatchLoading; }
+    QString lyricMatchError() const { return m_lyricMatchError; }
+    Q_INVOKABLE void seekToLyricLine(int index);
+    Q_INVOKABLE void adjustLyricOffset(int deltaMs);
+    Q_INVOKABLE QString suggestedLyricQuery() const;
+    Q_INVOKABLE void searchLyricMatches(const QString &query);
+    Q_INVOKABLE void applyLyricMatch(const QString &songId, const QString &label = {});
     bool lyricsLoading() const;
     QString lyricsError() const;
 
@@ -373,6 +400,9 @@ signals:
     void currentLyricChanged();
     void lyricsLoadingChanged();
     void lyricsErrorChanged();
+    void lyricOffsetChanged();
+    void autoMatchLyricsChanged();
+    void lyricMatchChanged();
     void mprisRegisteredChanged();
     void playbackStateChanged();
     void playbackStatusChanged();
@@ -545,7 +575,13 @@ private:
     bool m_pausedPreparation = false;
     quint64 m_activeEngineGeneration = 0;
     int m_acceptedEos = 0, m_ignoredEos = 0;
+    QString lyricOffsetKey(const TrackRecord &track) const;
     bool m_lyricsEnabled = true;
+    bool m_autoMatchLyrics = true;
+    bool m_lyricMatchLoading = false;
+    QVariantList m_lyricMatchCandidates;
+    QString m_lyricMatchError;
+    qint64 m_pendingCacheMatchTrackId = -1;
     bool m_usingCachedAudio = false;
     bool m_preparationFailed = false;
     QString m_pendingCacheKey;

@@ -24,7 +24,7 @@ qt_add_executable(kmusic src/main.cpp
 set_source_files_properties(qml/MusicColors.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 qt_add_qml_module(kmusic URI NextKde.Music VERSION 1.0 RESOURCE_PREFIX /qt/qml
     SOURCES src/MusicController.cpp src/MusicController.h src/MusicControllerBilibili.cpp src/BilibiliAccountController.cpp src/BilibiliAccountController.h src/BilibiliDiscoveryController.cpp src/BilibiliDiscoveryController.h src/BilibiliLibraryController.cpp src/BilibiliLibraryController.h src/BilibiliController.cpp src/BilibiliController.h src/TrackListModel.cpp src/TrackListModel.h
-    QML_FILES qml/MiniPlayer.qml qml/BilibiliPartsDialog.qml qml/QueueDrawer.qml qml/TrackContextMenu.qml qml/MusicSettingsSwitch.qml qml/MusicContentPopover.qml qml/MusicDialog.qml qml/BilibiliDiscoveryPage.qml qml/BilibiliFeedSection.qml qml/BilibiliPersonalPage.qml qml/BilibiliPage.qml qml/SearchHistory.mjs qml/MusicTextField.qml qml/MediaSourcesPage.qml qml/SettingsPage.qml qml/SearchDialog.qml qml/LocalMusicPage.qml qml/PersonalPage.qml qml/UiLanguage.mjs qml/NavigationHomePage.qml qml/LocalFoldersPage.qml qml/SourceConnectionDialog.qml qml/SourceDemoPage.qml qml/MusicSourceCatalog.mjs qml/CollectionList.qml qml/OnlineAlbumPage.qml qml/AccountDialog.qml qml/MusicColors.qml qml/MusicActionButton.qml qml/MusicNavigationButton.qml qml/MusicSelect.qml qml/Main.qml qml/Artwork.qml qml/AlbumTile.qml qml/DiscoveryPage.qml qml/SongsPage.qml qml/PlayerBar.qml qml/WindowChrome.qml qml/MusicWindowControls.qml qml/NowPlaying.qml qml/OnlinePage.qml
+    QML_FILES qml/LyricMatchDialog.qml qml/MiniPlayer.qml qml/BilibiliPartsDialog.qml qml/QueueDrawer.qml qml/TrackContextMenu.qml qml/MusicSettingsSwitch.qml qml/MusicContentPopover.qml qml/MusicDialog.qml qml/BilibiliDiscoveryPage.qml qml/BilibiliFeedSection.qml qml/BilibiliPersonalPage.qml qml/BilibiliPage.qml qml/SearchHistory.mjs qml/MusicTextField.qml qml/MediaSourcesPage.qml qml/SettingsPage.qml qml/SearchDialog.qml qml/LocalMusicPage.qml qml/PersonalPage.qml qml/UiLanguage.mjs qml/NavigationHomePage.qml qml/LocalFoldersPage.qml qml/SourceConnectionDialog.qml qml/SourceDemoPage.qml qml/MusicSourceCatalog.mjs qml/CollectionList.qml qml/OnlineAlbumPage.qml qml/AccountDialog.qml qml/MusicColors.qml qml/MusicActionButton.qml qml/MusicNavigationButton.qml qml/MusicSelect.qml qml/Main.qml qml/Artwork.qml qml/AlbumTile.qml qml/DiscoveryPage.qml qml/SongsPage.qml qml/PlayerBar.qml qml/WindowChrome.qml qml/MusicWindowControls.qml qml/NowPlaying.qml qml/OnlinePage.qml
     RESOURCES qml/shaders/rounded_artwork.vert.qsb qml/shaders/rounded_artwork.frag.qsb)
 target_include_directories(kmusic PRIVATE src)
 target_link_libraries(kmusic PRIVATE kmusic_provider_core)
@@ -96,4 +96,14 @@ if(KMUSIC_BUILD_WINDOW_TESTS)
     target_link_libraries(kmusic_window_tests PRIVATE Kos::Ui Kos::UiPlugin Qt6::QuickTest Qt6::QuickControls2)
     target_compile_definitions(kmusic_window_tests PRIVATE QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/window-controls")
     add_test(NAME window-controls COMMAND kmusic_window_tests)
+endif()
+
+option(KMUSIC_BUILD_LYRICS_TESTS "Build LyricsService unit tests" OFF)
+if(KMUSIC_BUILD_LYRICS_TESTS)
+    enable_testing()
+    find_package(Qt6 REQUIRED COMPONENTS Test)
+    qt_add_executable(kmusic_lyrics_tests tests/lyrics_tests.cpp src/LyricsService.cpp src/LyricsService.h)
+    target_include_directories(kmusic_lyrics_tests PRIVATE src)
+    target_link_libraries(kmusic_lyrics_tests PRIVATE kmusic_provider_core Qt6::Core Qt6::Network Qt6::Test PkgConfig::MUSIC_TAGLIB)
+    add_test(NAME lyrics-tests COMMAND kmusic_lyrics_tests)
 endif()

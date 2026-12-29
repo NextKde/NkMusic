@@ -41,7 +41,8 @@ ApplicationWindow {
         default: return appearancePane.implicitHeight
         }
     }
-    readonly property int targetHeight: Math.max(300, Math.min(560, Math.ceil(macToolbar.implicitHeight + activePaneHeight)))
+    readonly property int maxWindowHeight: Math.max(420, Math.min(660, (Screen.height > 0 ? Screen.height : 900) - 80))
+    readonly property int targetHeight: Math.max(300, Math.min(maxWindowHeight, Math.ceil(macToolbar.implicitHeight + activePaneHeight)))
 
     function open() {
         music.refreshAudioCache()
@@ -550,6 +551,32 @@ ApplicationWindow {
                                     MusicSettingsSwitch {
                                         checked: settingsWindow.preferences.smoothLyrics
                                         onToggled: checked => settingsWindow.preferences.smoothLyrics = checked
+                                    }
+                                }
+                            }
+
+                            MacSettingsGroup {
+                                title: Language.text("Translation & Matching", "双语与匹配")
+                                MacSettingsItem {
+                                    title: Language.text("Show lyric translation", "显示歌词翻译")
+                                    MusicSettingsSwitch {
+                                        checked: settingsWindow.preferences.showLyricTranslation
+                                        onToggled: checked => settingsWindow.preferences.showLyricTranslation = checked
+                                    }
+                                }
+                                MacSettingsItem {
+                                    title: Language.text("Show pronunciation / romaji", "显示音译 / 罗马音")
+                                    MusicSettingsSwitch {
+                                        checked: settingsWindow.preferences.showLyricRomanization
+                                        onToggled: checked => settingsWindow.preferences.showLyricRomanization = checked
+                                    }
+                                }
+                                MacSettingsItem {
+                                    title: Language.text("Auto-match lyrics for Bilibili & local tracks", "自动为 Bilibili 与本地歌曲匹配歌词")
+                                    description: Language.text("Cleans upload tags and searches NetEase when no local or embedded lyrics exist.", "当无本地或内嵌歌词时，清理标题噪音并自动从网易云匹配歌词。")
+                                    MusicSettingsSwitch {
+                                        checked: settingsWindow.music.autoMatchLyrics
+                                        onToggled: checked => settingsWindow.music.autoMatchLyrics = checked
                                     }
                                 }
                             }

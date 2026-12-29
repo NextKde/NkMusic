@@ -34,7 +34,10 @@ public:
     void cancelResolve();
     int ignoredResolveReplies() const { return m_ignoredResolveReplies; }
     int ignoredResolveSuccesses() const { return m_ignoredResolveSuccesses; }
-    void loadLyrics(qint64 trackId, const QString &songId);
+    void loadLyrics(qint64 trackId, const QString &songId, const QString &sourceLabel = {});
+    void matchLyrics(qint64 trackId, const QString &query, const QString &expectedTitle,
+                     const QString &expectedArtist, qint64 durationMs, bool artistIsUploader);
+    void searchLyricCandidates(const QString &query);
     void loadDetail(const QString &songId);
     void loadNewAlbums();
     void loadDiscoverySection(const QString &section);
@@ -53,7 +56,9 @@ signals:
     void errorMessageChanged();
     void resolved(qint64 trackId, const QUrl &url, bool trial, const QString &level);
     void resolveFailed(qint64 trackId, const QString &message);
-    void lyricsResolved(qint64 trackId, const QString &text, const QString &error);
+    void lyricsResolved(qint64 trackId, const QString &lrc, const QString &tlyric,
+                        const QString &romalrc, const QString &sourceLabel, const QString &error);
+    void lyricCandidatesReady(const QVariantList &candidates, const QString &error);
     void detailReady(const QVariantMap &detail);
     void discoverySectionReady(const QString &section, const QVariantList &items,
         const QList<TrackRecord> &tracks, const QString &error);
@@ -78,6 +83,7 @@ private:
     quint64 m_generation = 0;
     quint64 m_resolveGeneration = 0;
     quint64 m_lyricGeneration = 0;
+    quint64 m_lyricSearchGeneration = 0;
     quint64 m_discoveryGeneration = 0;
     quint64 m_discoveryFeedEpoch = 0;
     quint64 m_sessionEpoch = 0;

@@ -165,6 +165,8 @@ ApplicationWindow {
         property bool centerLyrics: false
         property bool lyricBlur: true
         property bool smoothLyrics: true
+        property bool showLyricTranslation: true
+        property bool showLyricRomanization: false
         property bool systemTrayEnabled: true
         property bool closeToTray: true
         property bool miniPlayerAlwaysOnTop: true
@@ -275,7 +277,7 @@ ApplicationWindow {
     Shortcut { sequence: "Space"; enabled: !window.focusConsumesSpace(window.activeFocusItem); onActivated: music.togglePlayPause() }
     Shortcut {
         sequence: "Escape"
-        enabled: queueDrawer.open && window.destination !== "now" && !trackContextMenu.visible && !addDialog.visible && !playlistDialog.visible && !accountDialog.visible && !sourceConnectionDialog.visible && !bilibiliPartsDialog.visible
+        enabled: queueDrawer.open && window.destination !== "now" && !trackContextMenu.visible && !addDialog.visible && !playlistDialog.visible && !accountDialog.visible && !sourceConnectionDialog.visible && !bilibiliPartsDialog.visible && !lyricMatchDialog.visible
         onActivated: queueDrawer.open = false
     }
     function showToast(message) {
@@ -784,6 +786,8 @@ ApplicationWindow {
             centerLyrics: userPreferences.centerLyrics
             lyricBlur: userPreferences.lyricBlur
             smoothLyrics: userPreferences.smoothLyrics
+            showTranslation: userPreferences.showLyricTranslation
+            showRomanization: userPreferences.showLyricRomanization
             popupScene: window.musicPopupScene
             id: nowPlaying; anchors.fill: parent
             z: 20
@@ -797,6 +801,9 @@ ApplicationWindow {
             onCloseRequested: window.closeNowPlaying()
             onSaveToPlaylistRequested: window.openPlaylistPicker("current", 0)
             onMiniPlayerRequested: window.openMiniPlayer()
+            onToggleTranslationRequested: userPreferences.showLyricTranslation = !userPreferences.showLyricTranslation
+            onToggleRomanizationRequested: userPreferences.showLyricRomanization = !userPreferences.showLyricRomanization
+            onMatchLyricsRequested: lyricMatchDialog.open()
         }
         WindowChrome { z: nowPlaying.visible ? 30 : 0; width: parent.width; targetWindow: window }
 
@@ -813,6 +820,10 @@ ApplicationWindow {
         music: window.music
         onSaveToPlaylistRequested: (source, row) => window.openPlaylistPicker(source, row)
         onSignInRequested: { bilibiliPartsDialog.close(); window.openAccount() }
+    }
+    LyricMatchDialog {
+        id: lyricMatchDialog
+        music: window.music
     }
     LiquidBackdrop {
         id: popupBackdrop
