@@ -14,7 +14,7 @@ ApplicationWindow {
     required property var music
     width: 1100; height: 680; minimumWidth: 1024; minimumHeight: 640
     visible: true; title: "KMusic"
-    color: sidebarPanel.translucentWindow ? "transparent" : shellColor
+    color: sidebarPanel.nativeBlurActive ? "transparent" : shellColor
     flags: Qt.Window | Qt.FramelessWindowHint
     property string navigationArea: "discover"
     property string onlineProvider: "netease"
@@ -641,8 +641,7 @@ ApplicationWindow {
                     id: headerAvatar
                     padding: 0
                     Layout.preferredWidth: 24; Layout.preferredHeight: 24
-                    Layout.alignment: Qt.AlignTop
-                    Layout.topMargin: 5.5
+                    Layout.alignment: Qt.AlignVCenter
                     topInset: 0; bottomInset: 0; leftInset: 0; rightInset: 0
                     visible: floatingHeader.visible && (window.navigationArea === "discover" || window.navigationArea === "personal")
                     readonly property var account: window.onlineProvider === "bilibili" ? music.bilibili.account : music.account
@@ -690,13 +689,13 @@ ApplicationWindow {
         }
         // The compositor sees through this strip only. The full-resolution
         // content crop above stays opaque, including the toolbar.
-        MusicSidebarSurface {
+        LiquidSidebarSurface {
             id: sidebarPanel
             width: 236; height: parent.height
             readonly property bool canShowGlass: visible && discover.sidebarContentVisible
             surfaceColor: window.shellColor
             backdrop: canShowGlass ? sidebarBackdrop : null
-            nativeBlur: SidebarBlurAdapter { enabled: !nowPlaying.visible }
+            nativeBlur: KosSidebarBlur { enabled: !nowPlaying.visible }
         }
         // Keep the shared button's plain interaction states and use opaque text
         // for both checked and unchecked sidebar rows.
@@ -813,7 +812,7 @@ ApplicationWindow {
             onToggleRomanizationRequested: userPreferences.showLyricRomanization = !userPreferences.showLyricRomanization
             onMatchLyricsRequested: lyricMatchDialog.open()
         }
-        WindowChrome { z: nowPlaying.visible ? 30 : 0; width: parent.width; targetWindow: window }
+        WindowChrome { z: nowPlaying.visible ? 30 : 0; width: parent.width; height: floatingHeader.height; targetWindow: window }
 
     }
     TrackContextMenu {

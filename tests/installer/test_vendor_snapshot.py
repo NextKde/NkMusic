@@ -23,6 +23,7 @@ class VendorSnapshot(unittest.TestCase):
         for name, content in {'LICENSE':'license', 'NOTICE.md':'provenance', 'shared/qml/CMakeLists.txt':'# build',
                               'shared/qml/Control.qml':'Item {}', 'demo/gallery.qml':'EXCLUDED',
                               'shared/platform/sidebar/KosSidebarBlur.cpp':'adapter',
+                              'shared/platform/windowcontrols/KosWindowControlsHost.qml':'controls',
                               'shared/platform/other/host.cpp':'EXCLUDED'}.items():
             p = self.upstream/name; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(content)
         self.git('add', '.'); self.git('commit', '-qm', 'upstream')
@@ -43,6 +44,7 @@ class VendorSnapshot(unittest.TestCase):
         self.assertEqual(manifest['revision'], self.revision)
         self.assertEqual((self.dest/'LICENSE').read_text(), 'license')
         self.assertEqual((self.dest/'shared/platform/sidebar/KosSidebarBlur.cpp').read_text(), 'adapter')
+        self.assertEqual((self.dest/'shared/platform/windowcontrols/KosWindowControlsHost.qml').read_text(), 'controls')
         self.assertFalse((self.dest/'shared/platform/other').exists())
         self.assertFalse((self.dest/'demo').exists())
         self.assertFalse((self.dest/'.git').exists())

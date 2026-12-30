@@ -1,3 +1,4 @@
+#include <QJSValue>
 #include "MusicController.h"
 #include "MusicNetworkAccessManagerFactory.h"
 #include "SystemTrayService.h"
@@ -135,14 +136,16 @@ int main(int argc, char *argv[]) {
             const QString action = data.value("action").toString();
             if (action == "windowControls") {
                 auto *controls = findReviewItem(window->contentItem(), QStringLiteral("windowControls"));
-                auto *client = findReviewItem(window->contentItem(), QStringLiteral("clientWindowControls"));
+                const bool external = controls && controls->property("externalDrawing").toBool();
                 const bool ready = controls && controls->property("platformReady").toBool();
                 const bool active = controls && controls->property("compositorActive").toBool();
                 QFile response(QDir(reviewDir).filePath("response.json"));
                 if (response.open(QIODevice::WriteOnly)) response.write(QJsonDocument(QJsonObject{
                     {"platformReady", ready}, {"compositorActive", active},
-                    {"clientOpacity", client ? client->opacity() : -1},
-                    {"clientEnabled", client && client->isEnabled()}
+                    {"externalDrawing", external},
+                    {"buttonLayout", controls ? QJsonValue::fromVariant(controls->property("buttonLayout").value<QJSValue>().toVariant()) : QJsonValue()},
+                    {"clientOpacity", controls ? (external ? 0 : 1) : -1},
+                    {"clientEnabled", controls && controls->isEnabled() && !external}
                 }).toJson());
             } else if (action == "capture") {
                 // Dedicated review must never capture sign-in codes or account identity.

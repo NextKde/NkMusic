@@ -3,7 +3,7 @@
 [简体中文](ComponentContract.zh-CN.md)
 
 This supersedes conflicting component geometry/material guidance in Design and
-DesignReset. Keep the existing music architecture, 52px player, 98% sidebar and
+DesignReset. Keep the existing music architecture, 52px player and
 square outer window.
 
 ## Provenance
@@ -12,11 +12,20 @@ The authority is nextkdeAppDemo's AGENTS.md and Settings, Tooltips, Dialogs,
 Popovers and GalleryDesign documents. Import only through tools/vendor_components.py;
 never edit vendored visuals. The manifest records the exact SHA and file hashes.
 
-Snapshot `e0652bb5abc03da263a5b3fa9040c3e19667270d` is a local review snapshot on
-`54fd5f14a5bc50132d524d053b373b1dc1189935`, including the user's uncommitted latest
-floating components. It is not a published/reviewed upstream release. No upstream
-branch/index change, main merge, PR or push was made. Before publication, review
-and pin an upstream-fetchable revision through the repository's PR workflow.
+Before publication, review and pin an upstream-fetchable revision. Sync the
+components and optional host adapters only through the import tool.
+
+## Edge-to-edge sidebar
+
+Use the shared `LiquidSidebarSurface` with optional `KosSidebarBlur`. An empty
+sidebar transmits ambient color only with native region blur active. Keep its
+neutral base at 90% opacity in light mode and 92% in dark mode. The main pane
+stays opaque. Never capture the desktop. With native blur off, actual content in
+this window can still refract. Reduced transparency disables both paths.
+Paint horizontal list delegates into the leading sidebar and content margin.
+Caching alone does not keep them painted. Reuse the toolbar's 0.5× source with a
+1,024 px longest edge limit, preserving the full-resolution main pane.
+See [window control ownership and fallback](WindowControls.md).
 
 ## Rules
 

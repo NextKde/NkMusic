@@ -2,15 +2,23 @@
 
 [English](ComponentContract.md)
 
-本文件覆盖旧 Design / DesignReset 中与组件尺寸、设置行、浮层和提示气泡冲突的约定。音乐信息架构、52px 播放器、98% 侧栏和方角外窗保留既有产品约定。
+本文件覆盖旧 Design / DesignReset 中与组件尺寸、设置行、浮层和提示气泡冲突的约定。音乐信息架构、52px 播放器和方角外窗保留既有产品约定。
 
 ## 来源与更新方式
 
 - 规范来源：`nextkdeAppDemo` 的 AGENTS.md，以及 Settings、Tooltips、Dialogs、Popovers、GalleryDesign 文档。
 - 组件快照由 `tools/vendor_components.py` 导入，完整 SHA 和逐文件哈希在 `vendor/nextkdeAppDemo/vendor-manifest.json`。
-- 本轮快照 `e0652bb5abc03da263a5b3fa9040c3e19667270d` 基于上游 `54fd5f14a5bc50132d524d053b373b1dc1189935`，包含用户本地尚未提交的最新浮层组件。它是本地评审快照，并非已发布或已合并的上游版本。
-- 未修改上游分支或索引；未合并 main、提交 PR 或推送。正式发布前按仓库流程评审并固定可从上游获取的提交。
+- 正式发布前评审并固定可从上游获取的版本。只通过导入工具同步组件及可选宿主适配器。
 - 禁止手改 vendor 的组件视觉。通用修复提交上游后重新导入；应用包装仅负责状态、采样来源和组件组合。
+
+## 贴边侧栏
+
+使用公共 `LiquidSidebarSurface` 和可选的 `KosSidebarBlur`。只有原生区域模糊生效时才让
+空白侧栏透出环境色，浅色底色不透明度为 90%，深色为 92%。正文保持不透明。
+不采集桌面。禁用模糊时仍可折射同窗真实内容，减少透明时关闭两条路径。
+横向封面列表向左绘制侧栏和内容间距覆盖的范围。仅缓存委托不能保证它们仍被绘制。
+侧栏和工具栏复用同一个 0.5 倍、最长边 1024 像素的采样源。不要降低正文分辨率。
+窗控遵循[公共接管和回退约定](WindowControls.zh-CN.md)。
 
 ## 必须保持的规则
 

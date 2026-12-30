@@ -23,21 +23,15 @@ qt_add_executable(kmusic src/main.cpp
     src/OnlineMusicProvider.cpp src/OnlineMusicProvider.h src/AccountController.cpp src/AccountController.h src/SubsonicProvider.cpp src/SubsonicProvider.h)
 set_source_files_properties(qml/MusicColors.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 qt_add_qml_module(kmusic URI NextKde.Music VERSION 1.0 RESOURCE_PREFIX /qt/qml
-    SOURCES src/SidebarBlurAdapter.cpp src/SidebarBlurAdapter.h src/MusicController.cpp src/MusicController.h src/MusicControllerBilibili.cpp src/BilibiliAccountController.cpp src/BilibiliAccountController.h src/BilibiliDiscoveryController.cpp src/BilibiliDiscoveryController.h src/BilibiliLibraryController.cpp src/BilibiliLibraryController.h src/BilibiliController.cpp src/BilibiliController.h src/TrackListModel.cpp src/TrackListModel.h
-    QML_FILES qml/MusicSidebarSurface.qml qml/LyricMatchDialog.qml qml/MiniPlayer.qml qml/BilibiliPartsDialog.qml qml/QueueDrawer.qml qml/TrackContextMenu.qml qml/MusicSettingsSwitch.qml qml/MusicContentPopover.qml qml/MusicDialog.qml qml/BilibiliDiscoveryPage.qml qml/BilibiliFeedSection.qml qml/BilibiliPersonalPage.qml qml/BilibiliPage.qml qml/SearchHistory.mjs qml/MusicTextField.qml qml/MediaSourcesPage.qml qml/SettingsPage.qml qml/SearchDialog.qml qml/LocalMusicPage.qml qml/PersonalPage.qml qml/UiLanguage.mjs qml/NavigationHomePage.qml qml/LocalFoldersPage.qml qml/SourceConnectionDialog.qml qml/SourceDemoPage.qml qml/MusicSourceCatalog.mjs qml/CollectionList.qml qml/OnlineAlbumPage.qml qml/AccountDialog.qml qml/MusicColors.qml qml/MusicActionButton.qml qml/MusicNavigationButton.qml qml/MusicSelect.qml qml/Main.qml qml/Artwork.qml qml/AlbumTile.qml qml/DiscoveryPage.qml qml/SongsPage.qml qml/PlayerBar.qml qml/WindowChrome.qml qml/MusicWindowControls.qml qml/NowPlaying.qml qml/OnlinePage.qml
+    SOURCES src/MusicController.cpp src/MusicController.h src/MusicControllerBilibili.cpp src/BilibiliAccountController.cpp src/BilibiliAccountController.h src/BilibiliDiscoveryController.cpp src/BilibiliDiscoveryController.h src/BilibiliLibraryController.cpp src/BilibiliLibraryController.h src/BilibiliController.cpp src/BilibiliController.h src/TrackListModel.cpp src/TrackListModel.h
+    QML_FILES qml/LyricMatchDialog.qml qml/MiniPlayer.qml qml/BilibiliPartsDialog.qml qml/QueueDrawer.qml qml/TrackContextMenu.qml qml/MusicSettingsSwitch.qml qml/MusicContentPopover.qml qml/MusicDialog.qml qml/BilibiliDiscoveryPage.qml qml/BilibiliFeedSection.qml qml/BilibiliPersonalPage.qml qml/BilibiliPage.qml qml/SearchHistory.mjs qml/MusicTextField.qml qml/MediaSourcesPage.qml qml/SettingsPage.qml qml/SearchDialog.qml qml/LocalMusicPage.qml qml/PersonalPage.qml qml/UiLanguage.mjs qml/NavigationHomePage.qml qml/LocalFoldersPage.qml qml/SourceConnectionDialog.qml qml/SourceDemoPage.qml qml/MusicSourceCatalog.mjs qml/CollectionList.qml qml/OnlineAlbumPage.qml qml/AccountDialog.qml qml/MusicColors.qml qml/MusicActionButton.qml qml/MusicNavigationButton.qml qml/MusicSelect.qml qml/Main.qml qml/Artwork.qml qml/AlbumTile.qml qml/DiscoveryPage.qml qml/SongsPage.qml qml/PlayerBar.qml qml/WindowChrome.qml qml/NowPlaying.qml qml/OnlinePage.qml
     RESOURCES qml/shaders/rounded_artwork.vert.qsb qml/shaders/rounded_artwork.frag.qsb)
 target_include_directories(kmusic PRIVATE src)
 target_link_libraries(kmusic PRIVATE kmusic_provider_core)
 include(vendor/nextkdeAppDemo/shared/platform/sidebar/KosSidebarBlur.cmake)
-kos_add_sidebar_blur(kmusic)
-if(TARGET KF6::WindowSystem)
-    target_link_libraries(kmusic PRIVATE KF6::WindowSystem)
-    set_property(SOURCE src/SidebarBlurAdapter.cpp APPEND PROPERTY COMPILE_DEFINITIONS KMUSIC_HAVE_KWIN_BLUR=1)
-endif()
-if(TARGET PkgConfig::KOS_SIDEBAR_WAYLAND)
-    target_link_libraries(kmusic PRIVATE PkgConfig::KOS_SIDEBAR_WAYLAND)
-    set_property(SOURCE src/SidebarBlurAdapter.cpp APPEND PROPERTY COMPILE_DEFINITIONS KMUSIC_HAVE_WAYLAND_CLIENT=1)
-endif()
+kos_add_sidebar_blur(kmusic X11)
+include(vendor/nextkdeAppDemo/shared/platform/windowcontrols/KosWindowControlsHost.cmake)
+kos_add_window_controls(kmusic)
 target_link_libraries(kmusic PRIVATE Qt6Keychain::Qt6Keychain PkgConfig::MUSIC_QRENCODE Kos::Ui Kos::UiPlugin Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::QuickDialogs2 Qt6::Concurrent Qt6::DBus Qt6::Network Qt6::Sql PkgConfig::MUSIC_GSTREAMER PkgConfig::MUSIC_TAGLIB)
 target_compile_definitions(kmusic PRIVATE MUSIC_VERSION="${PROJECT_VERSION}")
 install(TARGETS kmusic RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
@@ -89,17 +83,13 @@ if(KMUSIC_BUILD_SUBSONIC_TESTS AND KMUSIC_TEST_ASAN)
     target_link_options(kmusic_subsonic_tests PRIVATE -fsanitize=address)
 endif()
 
-# Keep the optional native import outside qmlcachegen for non-NextKde desktops.
-qt_add_resources(kmusic "window-control-platform" PREFIX "/kmusic/platform"
-    BASE qml FILES qml/NativeWindowControls.qml)
-
 option(KMUSIC_BUILD_WINDOW_TESTS "Build isolated window-control regressions" OFF)
 if(KMUSIC_BUILD_WINDOW_TESTS)
     enable_testing()
     find_package(Qt6 REQUIRED COMPONENTS QuickTest)
     qt_add_executable(kmusic_window_tests tests/window-controls/main.cpp)
-    qt_add_qml_module(kmusic_window_tests URI MusicWindowTests VERSION 1.0
-        QML_FILES qml/MusicWindowControls.qml)
+    qt_add_qml_module(kmusic_window_tests URI MusicWindowTests VERSION 1.0)
+    kos_add_window_controls(kmusic_window_tests)
     target_link_libraries(kmusic_window_tests PRIVATE Kos::Ui Kos::UiPlugin Qt6::QuickTest Qt6::QuickControls2)
     target_compile_definitions(kmusic_window_tests PRIVATE QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/window-controls")
     add_test(NAME window-controls COMMAND kmusic_window_tests)
