@@ -38,7 +38,7 @@ jobs:
         run: |
           test "$(uname -m)" = "${{ matrix.arch }}"
           sudo apt-get update
-          sudo apt-get install -y flatpak flatpak-builder ostree python3-gi gir1.2-flatpak-1.0
+          sudo apt-get install -y flatpak flatpak-builder ostree python3-gi gir1.2-flatpak-1.0 xvfb xauth xdotool dbus-x11 jq
           flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
           flatpak install --user --noninteractive --assumeyes flathub org.kde.Sdk//6.11 org.kde.Platform//6.11
       - name: Build stable ${{ matrix.arch }} bundle
@@ -47,6 +47,49 @@ jobs:
             --state-dir="$RUNNER_TEMP/kmusic-state" --repo="$RUNNER_TEMP/kmusic-repo" \
             "$RUNNER_TEMP/kmusic-build" packaging/flatpak/org.nextkde.KMusic.json
           /usr/bin/python3 packaging/flatpak/export-release.py --arch ${{ matrix.arch }} "$RUNNER_TEMP/kmusic-repo" "$RUNNER_TEMP/kmusic-dist"
+      - name: Install and exercise the offline candidate on its native architecture
+        shell: bash
+        env:
+          APP: org.nextkde.KMusic
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/kmusic-dist"
+          arch="$(flatpak --default-arch)"
+          bundle="$(jq -er --arg arch "$arch" '.bundles[$arch].asset' flatpak-release.json)"
+          test "$bundle" = "$APP-$(jq -er .version flatpak-release.json)-$arch.flatpak"
+          test "$(jq -er .revision flatpak-release.json)" = "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)"
+          test "$(sha256sum "$bundle" | cut -d' ' -f1)" = "$(jq -er --arg arch "$arch" '.bundles[$arch].sha256' flatpak-release.json)"
+          test -z "$(flatpak --user list --app --columns=application | grep -Fx "$APP" || true)"
+          flatpak --user install --noninteractive --assumeyes --no-deps --bundle "$bundle"
+          test "$(flatpak --user info --show-commit "$APP")" = "$(jq -er --arg arch "$arch" '.bundles[$arch].commit' flatpak-release.json)"
+          files="$(flatpak --user info --show-location "$APP")/files"
+          test -s "$files/share/applications/$APP.desktop"
+          python3 - "$files/bin/kmusic" "$arch" <<'PY'
+          import struct, sys
+          with open(sys.argv[1], 'rb') as stream:
+              elf = stream.read(20)
+          assert elf[:6] == b'\x7fELF\x02\x01'
+          assert struct.unpack_from('<H', elf, 18)[0] == {'x86_64': 62, 'aarch64': 183}[sys.argv[2]]
+          PY
+          dbus-run-session -- xvfb-run -a -s '-screen 0 1440x960x24' bash -eu <<'SH'
+          flatpak run --unshare=network --nofilesystem=xdg-music --env=QT_QPA_PLATFORM=xcb \
+            --env=QT_QUICK_BACKEND=software "$APP" &
+          pid=$!
+          trap 'flatpak kill "$APP" || true; wait "$pid" || true' EXIT
+          timeout 60 xdotool search --sync --onlyvisible --name '^KMusic$'
+          sleep 3
+          kill -0 "$pid"
+          xdotool search --onlyvisible --name '^KMusic$'
+          SH
+          marker="$HOME/.var/app/$APP/data/reinstall-test"
+          echo synthetic > "$marker"
+          flatpak --user uninstall --noninteractive --assumeyes "$APP"
+          flatpak --user install --noninteractive --assumeyes --no-deps --bundle "$bundle"
+          test "$(flatpak --user info --show-commit "$APP")" = "$(jq -er --arg arch "$arch" '.bundles[$arch].commit' flatpak-release.json)"
+          flatpak --user uninstall --noninteractive --assumeyes "$APP"
+          grep -Fx synthetic "$marker"
+          flatpak --user info org.kde.Platform//6.11 >/dev/null
+          echo "Verified $APP ($arch): desktop, offline window, reinstall and retained data"
       - uses: actions/upload-artifact@v4
         with:
           name: kmusic-flatpak-${{ matrix.arch }}
