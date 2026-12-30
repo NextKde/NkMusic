@@ -2,22 +2,28 @@
 
 [简体中文](WindowControls.zh-CN.md)
 
-KWin owns traffic lights after `Kos.SurfaceShape.WindowControlSlot` acknowledges
-takeover. MusicWindowControls adapts the pinned Kos.Ui snapshot without changing
-its source: it advertises the actual delegate positions and hides/disables only
-the fallback child. Unsupported desktops retain functioning controls.
+Use one optional `KosWindowControlsHost` on the main surface. KMusic declares
+maximize/restore, minimize and close on the right. `KosWindowControls` supplies
+the actual circle layout and working client fallback. Its 14 px circles use
+22 × 22 logical hit targets with 6 px spacing and a 10.5 px right margin. The
+adjacent avatar shares their vertical center. The mini player's restore,
+compact and pin actions stay local. In-window dialogs do not own a surface.
 
-Native packages need the matching NextKde protocol module on the QML import path.
-Flatpak packages must build that module against their own Qt runtime; host QML
-plugins cannot be loaded across the sandbox. No Music Flatpak release exists yet.
+The host binds one `Kos.SurfaceShape.WindowControlSlot` to `buttonLayout`.
+Only a confirmed takeover sets `externalDrawing`. A supported adapter also
+provides `hoverGlyphs`. Missing modules, unsupported compositors and service
+loss leave working client controls. Do not discover actions via child names.
 
-Use an isolated offline VM profile and `KMUSIC_REVIEW_DIR` request
-`{"action":"windowControls"}` to inspect module loading and compositor takeover.
-Expected with KWin: platformReady=true, compositorActive=true, clientOpacity=0,
-clientEnabled=false. Capture both the compositor and application content.
+Native installs can use a matching protocol module on the QML import path.
+The Flatpak manifest builds the pinned NextKde module against the sandbox SDK
+and searches the app's QML directories. It does not import host plugins or
+request access to the KWin session bus.
 
-Accepted in the isolated Ubuntu 26.04 VM with Qt 6.10.2 and the pinned NextKde
-KWin bridge: module ready, compositor active, fallback opacity zero and disabled.
-Paired application/compositor captures were inspected locally; no screenshots
-are published. The test used an empty profile and a disabled network namespace.
-Window-control regressions passed; this is not whole-application visual sign-off.
+In a disposable VM use an empty profile, disconnected networking and
+`KMUSIC_REVIEW_DIR`. Send `{"action":"windowControls"}` in `request.json`.
+`platformReady` reports the loaded module. Only `compositorActive` with
+`externalDrawing` indicates acknowledged ownership. Verify the action list and
+geometry before and after resizing. Check the client and composited screen for
+double drawing or missing buttons. Also test module absence and bridge loss.
+Run the QML regressions with `-DKMUSIC_BUILD_WINDOW_TESTS=ON` and
+`ctest -R window-controls --output-on-failure` in the build directory.

@@ -124,7 +124,10 @@ ScrollView {
             id: shelfView
             Layout.fillWidth: true; Layout.preferredHeight: 204
             visible: (shelf.state.items || []).length > 0
-            orientation: ListView.Horizontal; spacing: 14; clip: false; cacheBuffer: 320
+            orientation: ListView.Horizontal; spacing: 14; clip: false
+            // A cached delegate can be culled. Paint only the real leading underlap.
+            displayMarginBeginning: page.sidebarUnderlap > 0 ? page.sidebarUnderlap + page.contentMargin : 0
+            cacheBuffer: Math.max(0, 320 - displayMarginBeginning / 2)
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
             model: (shelf.state.items || []).slice(shelf.startIndex)
@@ -256,7 +259,10 @@ ScrollView {
                 readonly property real cardHeight: cardWidth * 0.75
                 Layout.fillWidth: true; Layout.preferredHeight: cardHeight
                 visible: page.feed("playlists").items.length > 0
-                orientation: ListView.Horizontal; spacing: 16; cacheBuffer: 420
+                orientation: ListView.Horizontal; spacing: 16
+                // A cached delegate can be culled. Paint only the real leading underlap.
+                displayMarginBeginning: page.sidebarUnderlap > 0 ? page.sidebarUnderlap + page.contentMargin : 0
+                cacheBuffer: Math.max(0, 420 - displayMarginBeginning / 2)
                 // Keep scrolled covers in the real scene for sidebar backdrop sampling.
                 // The page clips at the window edge; the sidebar paints above this shelf.
                 clip: false; boundsBehavior: Flickable.StopAtBounds
