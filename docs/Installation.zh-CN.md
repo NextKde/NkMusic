@@ -24,7 +24,7 @@
 
 具体检查项见 [packaging/installer.py](../packaging/installer.py)。`check` 包含小型 C++20 编译器探测。缺失或版本过低会返回退出码 11，具体项目在 `details.dependencies` 中；解决后重试。通过版本管理器安装 Node 时，注意图形应用启动环境也必须能够找到 Node。
 
-随附 provider 使用普通 JavaScript，兼容未编译 TypeScript 支持的发行版 Node。只有重新生成 provider 的开发者需要类型剥离功能，见 [provider 开发说明](../providers/README.md)。
+接口、请求处理与生命周期要求见 [Provider 开发契约](ProviderContracts.zh-CN.md)。
 
 ## 从已克隆仓库安装（不重新下载）
 
@@ -102,7 +102,7 @@ cd KMusic
 | 30 / 31 / 32 | Build / installation / uninstall |
 | 99 / 130 | Internal error / cancellation |
 
-[App Store 接入契约与自动化测试](https://github.com/NextKde/NextKde/blob/codex/settings-extension-store/docs/app-store/KMusicInstallation.zh-CN.md)按要求放在主 NextKDE 仓库。商店应固定可信安装器和源码提交；SHA 一致性检查不等于发布者签名。测试环境的依赖准备脚本仅用于测试，不属于 KMusic 自动装依赖功能。
+[旧版源码安装协议](https://github.com/NextKde/NextKde/blob/main/docs/app-store/KMusicInstallation.zh-CN.md)由 NextKDE 主仓库维护。商店应固定可信安装器和源码提交；SHA 一致性检查不等于发布者签名。测试环境的依赖准备脚本仅用于测试，不属于 KMusic 自动装依赖功能。
 
 ## 开发构建
 

@@ -2,7 +2,7 @@
 
 # KMusic
 
-[English](README.md)
+[English](DevelopmentNotes.md)
 
 采用 Qt Quick 的原生音乐应用，实际链接固定版本的 nextkdeAppDemo / Kos.Ui。
 当前整体候选采用方角自绘窗体、右侧窗控、真实当前曲目与来源搜索入口、专辑架及常驻播放器。
@@ -51,7 +51,7 @@ Ctrl+F 搜索本地资料库；底栏提供播放、进度、音量、随机、�
 亦支持 theme（theme=light/dark/system）、page（page=new/songs/queue/now）和 resize（width/height）。
 截图来自实际窗口渲染，不是离屏模拟，截图成功本身不等于视觉验收通过。
 
-详见[确认计划](ProjectPlan.zh-CN.md)、[组件对应](ComponentInventory.zh-CN.md)与[来源](NOTICE.md)。
+详见[确认计划](ProjectPlan.zh-CN.md)、[组件对应](ComponentInventory.zh-CN.md)与[来源](../NOTICE.md)。
 
 在线入口为 **Online search**，输入关键词搜索、点击结果播放、+入队、···查看实际获取的详情。
 最近选择区与播放页会显示试听限制；无播放地址、账号和网络错误会明确呈现。临时播放URL不作为持久歌曲身份，

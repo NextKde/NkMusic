@@ -24,7 +24,7 @@ Install requirements yourself using your distribution's supported tooling. KMusi
 
 The exact checks are in [packaging/installer.py](../packaging/installer.py). `check` includes a small C++20 compiler probe. Missing or too-old dependencies produce exit 11 with `details.dependencies`; resolve those entries before retrying. GUI launches must also see Node, especially when it is installed through a shell-only version manager.
 
-The bundled provider runs as ordinary JavaScript, including on distro Node builds without TypeScript support. TypeScript is needed only by developers regenerating provider artifacts; see [provider development](../providers/README.md).
+See the [provider contracts](ProviderContracts.md) for interfaces, request handling and lifecycle requirements.
 
 ## Install from an existing clone (no source download)
 
@@ -102,7 +102,7 @@ Stdout is JSONL: progress records followed by a final result for normal completi
 | 30 / 31 / 32 | Build / installation / uninstall |
 | 99 / 130 | Internal error / cancellation |
 
-The [App Store contract and automated tests](https://github.com/NextKde/NextKde/blob/codex/settings-extension-store/docs/app-store/KMusicInstallation.zh-CN.md) live in the main NextKDE repository as requested. The store must pin a trusted installer and source revision; a SHA identity check is not a publisher signature. The provisioning scripts there are test fixtures, not automatic dependency installation by KMusic.
+The [legacy source installer contract](https://github.com/NextKde/NextKde/blob/main/docs/app-store/KMusicInstallation.zh-CN.md) is documented in the NextKDE repository. The store must pin a trusted installer and source revision; a SHA identity check is not a publisher signature. The provisioning scripts there are test fixtures, not automatic dependency installation by KMusic.
 
 ## Build for development
 
