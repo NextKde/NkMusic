@@ -1,0 +1,49 @@
+name: Verify signed KMusic 0.3.2
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/signed-kmusic-032.yml
+      - .github/kmusic-032/**
+permissions:
+  contents: read
+  actions: read
+jobs:
+  installed:
+    if: github.repository == 'NextKde/NkMusic' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'ci/kmusic-032-signed-acceptance'
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 25
+    env:
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: NextKde/appCatalog
+          ref: 0b2da93a98408a3aca0604de88df2516d49831d2
+          persist-credentials: false
+          path: catalog
+      - name: Recover the exact output of the approved publisher job
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(git -C catalog rev-parse HEAD)" = 0b2da93a98408a3aca0604de88df2516d49831d2
+          python3 -I .github/kmusic-032/restore.py
+      - name: Build and probe the explicit-key transaction client
+        run: bash catalog/tools/kmusic032/client.sh
+      - name: Independently authenticate both OSTree commits and the combined manifest
+        run: /usr/bin/python3 -I catalog/tools/kmusic032/release.py verify
+      - name: Check the distribution Flatpak and Bubblewrap pair in an offline sandbox
+        run: dbus-run-session -- bash .github/kmusic-032/smoke.sh runtime
+      - name: Deploy with the explicit publisher key and check the installed commit
+        run: dbus-run-session -- bash .github/kmusic-032/smoke.sh install
+      - name: Launch signed KMusic with the distribution sandbox in Xvfb
+        run: dbus-run-session -- xvfb-run -a -s '-screen 0 1440x960x24' bash .github/kmusic-032/smoke.sh launch
+      - name: Check uninstall, clean reinstall, signature and retained data
+        run: dbus-run-session -- bash .github/kmusic-032/smoke.sh reinstall
