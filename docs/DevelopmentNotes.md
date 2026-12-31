@@ -90,7 +90,7 @@ window content using its actual renderer and DPR, then writes `response.json`
 with `ok` and `path`. It is not an offscreen rendering or a visual acceptance test.
 
 See [design](Design.md), [confirmed plan](ProjectPlan.zh-CN.md),
-[component inventory](ComponentInventory.md) and [source provenance](NOTICE.md).
+[component inventory](ComponentInventory.md) and [source provenance](../NOTICE.md).
 
 ### Material direction
 

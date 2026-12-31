@@ -77,7 +77,7 @@ The following records cover the earlier remote installation matrix; see the [ins
 
 - [Local Music](docs/LocalMusic.md) · [Personal](docs/PersonalBackend.md) · [Media Sources](docs/MediaSources.md)
 - [Design](docs/Design.md) · [Roadmap](docs/Roadmap.md) · [Source attribution](NOTICE.md)
-- [App Store integration / 自动化测试](https://github.com/NextKde/NextKde/blob/codex/settings-extension-store/docs/app-store/KMusicInstallation.zh-CN.md)
+- [Legacy source installer contract (Chinese)](https://github.com/NextKde/NextKde/blob/main/docs/app-store/KMusicInstallation.zh-CN.md)
 - [Historical development notes](docs/DevelopmentNotes.md)
 
 <!-- progress-links:start -->

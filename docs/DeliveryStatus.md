@@ -24,7 +24,7 @@ review record is `.task/integration/` (ignored). Historical iteration captures h
 removed from remote Git history; current showcase images remain in the [README](../README.en.md).
 The historical checks above do not establish acceptance of the latest candidate.
 The checked executable used Node 22.23.1, GStreamer 1.28.8, TagLib 2.3.2,
-QtKeychain 0.17 and libqrencode 4.1.1. See [build/run instructions](../README.md#build-and-run).
+QtKeychain 0.17 and libqrencode 4.1.1. See [build/run instructions](Installation.md#build-for-development).
 
 Earlier targeted batches exercised real anonymous preview playback, save/favorite/
 recent persistence, playlist batching, pause cancellation, natural EOS, finite

@@ -79,7 +79,7 @@ cd KMusic
 
 - [本地音乐](docs/LocalMusic.zh-CN.md) · [个人资料库](docs/PersonalBackend.zh-CN.md) · [媒体源](docs/MediaSources.zh-CN.md)
 - [设计说明](docs/Design.zh-CN.md) · [路线图](docs/Roadmap.zh-CN.md) · [来源与许可](NOTICE.md)
-- [应用商店接入与自动化测试](https://github.com/NextKde/NextKde/blob/codex/settings-extension-store/docs/app-store/KMusicInstallation.zh-CN.md)
+- [旧版源码安装协议](https://github.com/NextKde/NextKde/blob/main/docs/app-store/KMusicInstallation.zh-CN.md)
 - [历史开发记录](docs/DevelopmentNotes.zh-CN.md)
 
 <!-- progress-links:start -->
