@@ -54,6 +54,8 @@ case "$1" in
     grep -Fx disposable-fixture "$marker"
     files="$(system_fp info --show-location "$app")/files"
     test -s "$files/share/applications/$app.desktop"
+    test -s "$HOME/.local/share/flatpak/exports/share/applications/$app.desktop"
+    echo "Exported desktop entry present on $ARCH"
     python3 -I - "$files/bin/kmusic" "$ARCH" <<'PY'
 import struct, sys
 with open(sys.argv[1], 'rb') as stream:

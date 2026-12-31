@@ -1,5 +1,10 @@
 name: Verify signed KMusic 0.3.2
 on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/signed-kmusic-032.yml
+      - .github/kmusic-032/**
   pull_request:
     branches: [main]
     paths:
@@ -10,7 +15,12 @@ permissions:
   actions: read
 jobs:
   installed:
-    if: github.repository == 'NextKde/NkMusic' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'ci/kmusic-032-signed-acceptance'
+    if: >
+      github.repository == 'NextKde/NkMusic' &&
+      ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
+        github.head_ref == 'ci/kmusic-032-signed-acceptance') ||
+       (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+        github.event.before == 'b31792308f6c6bdd5dae9585bd0acd04a7989d80'))
     strategy:
       fail-fast: false
       matrix:
@@ -47,3 +57,27 @@ jobs:
         run: dbus-run-session -- xvfb-run -a -s '-screen 0 1440x960x24' bash .github/kmusic-032/smoke.sh launch
       - name: Check uninstall, clean reinstall, signature and retained data
         run: dbus-run-session -- bash .github/kmusic-032/smoke.sh reinstall
+  publish:
+    needs: installed
+    if: >
+      github.repository == 'NextKde/NkMusic' && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      github.event.before == 'b31792308f6c6bdd5dae9585bd0acd04a7989d80' && needs.installed.result == 'success'
+    permissions:
+      contents: write
+      actions: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    concurrency: kmusic-signed-032-publish
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Recover the exact four files accepted by both native runners
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I .github/kmusic-032/restore.py
+      - name: Require main CI, verify staged files and publish only the original application revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/kmusic-032/publish.sh
