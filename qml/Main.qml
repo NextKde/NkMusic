@@ -14,13 +14,10 @@ ApplicationWindow {
     required property var music
     width: 1100; height: 680; minimumWidth: 1024; minimumHeight: 640
     visible: true; title: "KMusic"
-    // Keep the requested alpha format stable through fullscreen and resize.
-    // An opaque window clear can leave a persistent Wayland opaque region.
-    color: "transparent"
-    background: Rectangle {
-        visible: !sidebarPanel.nativeTransparencyActive
-        color: window.shellColor
-    }
+    // The ambient sidebar mixes real cover colors over a solid window.
+    // Compositor effects can be withdrawn before a client repaints.
+    color: window.shellColor
+    background: null
     flags: Qt.Window | Qt.FramelessWindowHint
     property string navigationArea: "discover"
     property string onlineProvider: "netease"
@@ -697,16 +694,14 @@ ApplicationWindow {
             }
 
         }
-        // The compositor sees through this strip only. The full-resolution
-        // content crop above stays opaque, including the toolbar.
+        // Diffuse only artwork that actually scrolls behind the navigation.
         LiquidSidebarSurface {
             id: sidebarPanel
             width: 236; height: parent.height
             readonly property bool canShowGlass: visible && discover.sidebarContentVisible
             surfaceColor: window.shellColor
             backdrop: canShowGlass ? sidebarBackdrop : null
-            allowUnblurredTint: true
-            nativeBlur: KosSidebarBlur { enabled: !nowPlaying.visible }
+            ambientColor: true
         }
         // Keep the shared button's plain interaction states and use opaque text
         // for both checked and unchecked sidebar rows.

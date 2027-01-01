@@ -17,14 +17,14 @@ components and optional host adapters only through the import tool.
 
 ## Edge-to-edge sidebar
 
-Use the shared `LiquidSidebarSurface` with optional `KosSidebarBlur`. On a
-composited alpha window, keep the neutral tint at 90% opacity in light mode
-and 92% in dark mode even when the compositor does not offer blur. In this
-case faint background detail remains sharp. Keep the main pane opaque.
-Keep the window clear color transparent across fullscreen transitions. Paint
-solid fallback with the background item to preserve the Wayland alpha format.
-Never capture the desktop. Unavailable content pauses only in-window refraction.
-Reduced transparency and the Qt Quick software backend disable both paths.
+Use `ambientColor: true` on the shared `LiquidSidebarSurface`. Keep the
+window and main pane opaque. Only actual cover art moving under the sidebar
+contributes color, at most 10% in light mode or 8% in dark mode. A small
+grid softens the artwork so it cannot reproduce letters or sharp outlines.
+With no underlap, reduced transparency or software rendering, show the
+neutral base. Do not request compositor blur or read the desktop. If the
+system disables the effect while displaying a translucent frame, that frame
+could otherwise expose a sharp background before the next repaint.
 Paint horizontal list delegates into the leading sidebar and content margin.
 Caching alone does not keep them painted. Reuse the toolbar's 0.5× source with a
 1,024 px longest edge limit, preserving the full-resolution main pane.
