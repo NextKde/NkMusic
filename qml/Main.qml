@@ -14,7 +14,13 @@ ApplicationWindow {
     required property var music
     width: 1100; height: 680; minimumWidth: 1024; minimumHeight: 640
     visible: true; title: "KMusic"
-    color: sidebarPanel.nativeBlurActive ? "transparent" : shellColor
+    // Keep the requested alpha format stable through fullscreen and resize.
+    // An opaque window clear can leave a persistent Wayland opaque region.
+    color: "transparent"
+    background: Rectangle {
+        visible: !sidebarPanel.nativeTransparencyActive
+        color: window.shellColor
+    }
     flags: Qt.Window | Qt.FramelessWindowHint
     property string navigationArea: "discover"
     property string onlineProvider: "netease"
@@ -130,6 +136,10 @@ ApplicationWindow {
         state.sidebarSampling = sidebarPanel.sampling
         state.sidebarSource = sidebarBackdrop.sourceItem?.objectName ?? ""
         state.sidebarTint = sidebarPanel.tintStrength
+        state.sidebarTransparencyActive = sidebarPanel.nativeTransparencyActive
+        state.sidebarBlurRequested = sidebarPanel.nativeBlurActive
+        state.sidebarBaseAlpha = sidebarPanel.color.a
+        state.sidebarReducedTransparency = AppTheme.reduceTransparency
         state.appBackdropAvailable = appBackdrop.available
         state.underlay = "single real contentScene; original hidden, raw right proxy plus sampled sidebar"
         return JSON.stringify(state)
@@ -695,6 +705,7 @@ ApplicationWindow {
             readonly property bool canShowGlass: visible && discover.sidebarContentVisible
             surfaceColor: window.shellColor
             backdrop: canShowGlass ? sidebarBackdrop : null
+            allowUnblurredTint: true
             nativeBlur: KosSidebarBlur { enabled: !nowPlaying.visible }
         }
         // Keep the shared button's plain interaction states and use opaque text
