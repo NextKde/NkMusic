@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repository": "https://github.com/NextKde/nextkdeAppDemo.git",
-  "revision": "0bc186eed8fcbbb1d270bead10ac13ce220df7ec",
+  "revision": "319b0ddd9b3a90975967fde72a8aff093bd2d0fe",
   "files": {
     "LICENSE": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
     "NOTICE.md": "66f8e8365b31c97054fdf388132d5d9590447558b95b5d8addc486b06af4c5d8",
@@ -51,7 +51,7 @@
     "shared/qml/controls/LiquidPopoverSurface.qml": "cc01704f80a0036f27d0a048de60950a0e72755099d815c67981140ca6d12587",
     "shared/qml/controls/LiquidSegmentedControl.qml": "83fb84de1916c686581577b6413d5b96ed0ff74ccf4b9fa9a2071285b94f3796",
     "shared/qml/controls/LiquidSelect.qml": "88e6432f8f07645d4e02698a15140b0dc92b4b9b16750d13dc3b23c6e7eb687f",
-    "shared/qml/controls/LiquidSidebarSurface.qml": "674056c5f7000c28e37da5e41e8c7ffbbce27ea42fc0e89086b50a9ad1687bd8",
+    "shared/qml/controls/LiquidSidebarSurface.qml": "93efc2e11f1ea3469560ad4befa20ff7e2a603be4a73bf3a47882ce175bfccf8",
     "shared/qml/controls/LiquidSlider.qml": "d2fbc62f14530d701b98622894495090ac6b9db8b2dd6430f333dbddac05ade8",
     "shared/qml/controls/LiquidSpinBox.qml": "3acc39ebcec423cec3d91eb3612827f734b4832303cdcf95322fadb7dcf97ad4",
     "shared/qml/controls/LiquidStyle.qml": "de75633bba42e16c44db7227901a9afb44809207e5a7adadd1959a00935f3de2",
