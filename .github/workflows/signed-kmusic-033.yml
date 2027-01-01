@@ -1,0 +1,87 @@
+name: Verify signed KMusic 0.3.3
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/signed-kmusic-033.yml
+      - .github/kmusic-033/**
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/signed-kmusic-033.yml
+      - .github/kmusic-033/**
+permissions:
+  contents: read
+  actions: read
+jobs:
+  installed:
+    if: >
+      github.repository == 'NextKde/NkMusic' &&
+      ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
+        github.head_ref == 'ci/kmusic-033-signed-acceptance') ||
+       (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+        github.event.before == '35f9f7f94ecc527bed03910489f00fd91d1bba0d'))
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 25
+    env:
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: NextKde/appCatalog
+          ref: 062e05d77661b10c71c647596b70db72440492b9
+          persist-credentials: false
+          path: catalog
+      - name: Recover the exact output of the approved publisher job
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(git -C catalog rev-parse HEAD)" = 062e05d77661b10c71c647596b70db72440492b9
+          python3 -I .github/kmusic-033/restore.py
+      - name: Build and probe the explicit-key transaction client
+        run: bash catalog/tools/kmusic033/client.sh
+      - name: Independently authenticate both OSTree commits and the combined manifest
+        run: /usr/bin/python3 -I catalog/tools/kmusic033/release.py verify
+      - name: Check the distribution Flatpak and Bubblewrap pair in an offline sandbox
+        working-directory: catalog
+        run: dbus-run-session -- bash tools/kmusic033/install.sh runtime
+      - name: Deploy with the explicit publisher key and check the installed commit
+        working-directory: catalog
+        run: dbus-run-session -- bash tools/kmusic033/install.sh install
+      - name: Launch signed KMusic with the distribution sandbox in Xvfb
+        working-directory: catalog
+        run: dbus-run-session -- xvfb-run -a -s '-screen 0 1440x960x24' bash tools/kmusic033/install.sh launch
+      - name: Check uninstall, clean reinstall, signature and retained data
+        working-directory: catalog
+        run: dbus-run-session -- bash tools/kmusic033/install.sh reinstall
+  publish:
+    needs: installed
+    if: >
+      github.repository == 'NextKde/NkMusic' && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      github.event.before == '35f9f7f94ecc527bed03910489f00fd91d1bba0d' && needs.installed.result == 'success'
+    permissions:
+      contents: write
+      actions: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    concurrency: kmusic-signed-033-publish
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Recover the exact four files accepted by both native runners
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I .github/kmusic-033/restore.py
+      - name: Require main CI, verify staged files and publish only the original application revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/kmusic-033/publish.sh
