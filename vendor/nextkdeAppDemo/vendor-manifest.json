@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repository": "https://github.com/NextKde/nextkdeAppDemo.git",
-  "revision": "319b0ddd9b3a90975967fde72a8aff093bd2d0fe",
+  "revision": "2ea392108082ada6eec76004905737e6300ad3bc",
   "files": {
     "LICENSE": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
     "NOTICE.md": "66f8e8365b31c97054fdf388132d5d9590447558b95b5d8addc486b06af4c5d8",
@@ -19,6 +19,9 @@
     "shared/platform/sidebar/KosSidebarBlur.cmake": "1c94a508a06722aade5e8572810024577c3ccb2cb891b180a03a8df612171986",
     "shared/platform/sidebar/KosSidebarBlur.cpp": "421f804d08e374be250cb0799ebd44cd906721b40b412a7687f6203b4a179c70",
     "shared/platform/sidebar/KosSidebarBlur.h": "ca0b26528db4c0eea73595d108ee617f54f51ce01e6ec7be66cd530d205a897d",
+    "shared/platform/sidebar/KosWallpaperPalette.cmake": "2fcb08a75ef03c259574d339081bee10d15444b543f385bf70445e88005ab68a",
+    "shared/platform/sidebar/KosWallpaperPalette.cpp": "52892481ac1a42cb3399dc40dff2dd9fb3f142e37c7e0a6cb8afb221bbe0104e",
+    "shared/platform/sidebar/KosWallpaperPalette.h": "902813cb9b7bcabd29459a34caee638a1af61f4de82b87aadd028a751c62fd16",
     "shared/platform/windowcontrols/KosWindowControlsHost.cmake": "e0de07588a264384ec460256f33e5051162113e49b1167bb15011465af7a90a7",
     "shared/platform/windowcontrols/KosWindowControlsHost.qml": "996ed9ad1e254686b3b7e9907ffc1cbfcbba2f51da48d0f3d4b6e9ec0b95525e",
     "shared/platform/windowcontrols/NativeWindowControls.qml": "985e4ff4742fc74881324ff5f8b7bd8e0b6563c9d08f80356ef3214bf4fd7a92",
@@ -51,7 +54,7 @@
     "shared/qml/controls/LiquidPopoverSurface.qml": "cc01704f80a0036f27d0a048de60950a0e72755099d815c67981140ca6d12587",
     "shared/qml/controls/LiquidSegmentedControl.qml": "83fb84de1916c686581577b6413d5b96ed0ff74ccf4b9fa9a2071285b94f3796",
     "shared/qml/controls/LiquidSelect.qml": "88e6432f8f07645d4e02698a15140b0dc92b4b9b16750d13dc3b23c6e7eb687f",
-    "shared/qml/controls/LiquidSidebarSurface.qml": "93efc2e11f1ea3469560ad4befa20ff7e2a603be4a73bf3a47882ce175bfccf8",
+    "shared/qml/controls/LiquidSidebarSurface.qml": "6bbc7cb826955df49cdee2a4fe38324f8cb095d929bd98d6fb8cbad8267c534d",
     "shared/qml/controls/LiquidSlider.qml": "d2fbc62f14530d701b98622894495090ac6b9db8b2dd6430f333dbddac05ade8",
     "shared/qml/controls/LiquidSpinBox.qml": "3acc39ebcec423cec3d91eb3612827f734b4832303cdcf95322fadb7dcf97ad4",
     "shared/qml/controls/LiquidStyle.qml": "de75633bba42e16c44db7227901a9afb44809207e5a7adadd1959a00935f3de2",

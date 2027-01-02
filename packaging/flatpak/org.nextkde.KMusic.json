@@ -16,6 +16,7 @@
     "--filesystem=xdg-music:ro",
     "--talk-name=org.freedesktop.secrets",
     "--talk-name=org.kde.StatusNotifierWatcher",
+    "--talk-name=org.nextkde.WallpaperPalette1",
     "--own-name=org.mpris.MediaPlayer2.kmusic",
     "--env=QML_IMPORT_PATH=/app/lib/qt6/qml:/app/lib/qml",
     "--env=QT_QPA_PLATFORMTHEME=xdgdesktopportal"

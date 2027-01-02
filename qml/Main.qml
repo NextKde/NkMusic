@@ -694,7 +694,7 @@ ApplicationWindow {
             }
 
         }
-        // Diffuse only artwork that actually scrolls behind the navigation.
+        // Real artwork takes precedence over optional shell color metadata.
         LiquidSidebarSurface {
             id: sidebarPanel
             width: 236; height: parent.height
@@ -702,6 +702,7 @@ ApplicationWindow {
             surfaceColor: window.shellColor
             backdrop: canShowGlass ? sidebarBackdrop : null
             ambientColor: true
+            wallpaperColors: KosWallpaperPalette.colors
         }
         // Keep the shared button's plain interaction states and use opaque text
         // for both checked and unchecked sidebar rows.

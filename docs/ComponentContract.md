@@ -18,11 +18,13 @@ components and optional host adapters only through the import tool.
 ## Edge-to-edge sidebar
 
 Use `ambientColor: true` on the shared `LiquidSidebarSurface`. Keep the
-window and main pane opaque. Only actual cover art moving under the sidebar
-contributes color, at most 10% in light mode or 8% in dark mode. A small
+window and main pane opaque. Real artwork under the sidebar takes priority
+and contributes at most 10% in light mode or 8% in dark mode. A small
 grid softens the artwork so it cannot reproduce letters or sharp outlines.
-With no underlap, reduced transparency or software rendering, show the
-neutral base. Do not request compositor blur or read the desktop. If the
+With no underlap, use the two colors supplied by a compatible desktop in the
+same budget, through the optional shared `KosWallpaperPalette` subscriber
+to `org.nextkde.WallpaperPalette1`. Keep the neutral base on older desktops without this service, with no trusted
+source, with reduced transparency or on the software renderer. Do not request compositor blur or read the desktop. If the
 system disables the effect while displaying a translucent frame, that frame
 could otherwise expose a sharp background before the next repaint.
 Paint horizontal list delegates into the leading sidebar and content margin.
